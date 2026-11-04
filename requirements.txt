@@ -16,6 +16,8 @@ asyncpg
 sqlalchemy[asyncio]
 pgvector
 psycopg2-binary
+boto3
+sentence-transformers
 langsmith
 pytest
 pytest-asyncio

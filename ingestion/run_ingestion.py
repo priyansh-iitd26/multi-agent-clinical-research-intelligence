@@ -53,9 +53,7 @@ logger = setup_logging(__name__)
 # for matching studies - starting small with just 2-3 conditions
 # for testing
 SEARCH_CONDITIONS = [
-    "diabetes",
-    "cardiovascular disease",
-    "cancer"
+    "diabetes"
 ]
 
 # how many max studies to fetch for EACH condition above

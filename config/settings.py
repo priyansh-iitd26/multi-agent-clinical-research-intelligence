@@ -34,13 +34,18 @@ class Settings(BaseSettings):
     )
 
     huggingface_base_url : str = Field(
-        default = "https://api-inference.huggingface.co/v1/",
-        description = "HuggingFace Inference API Base URL"
+        default = "https://router.huggingface.co/v1",
+        description = "HuggingFace Chat Completion API Base URL"
     )
 
     huggingface_embedding_model : str = Field(
         default = "Qwen/Qwen3-Embedding-8B",
         description = "HuggingFace Model used to generate the vector embeddings"
+    )
+
+    huggingface_embedding_provider : str = Field(
+        default = "scaleway",
+        description = "Inference Provider for embedding generation"
     )
 
     huggingface_chat_model : str = Field(
@@ -131,6 +136,26 @@ class Settings(BaseSettings):
     api_env : str = Field(
         default = "development", # can be 'development' or 'production'
         description = "Environment name: development or production"
+    )
+
+    storage_mode : str = Field(
+        default = "local", # 'gcs' or 'local' (MinIO)
+        description = "Storage backend to use"
+    )
+
+    minio_endpoint : str = Field(
+        default = "localhost:9000",
+        description = "MinIO API endpoint"
+    )
+
+    minio_access_key : str = Field(
+        default = "minioadmin",
+        description = "MinIO access key"
+    )
+
+    minio_secret_key : str = Field(
+        default = "minioadmin",
+        description = "MinIO secret key"
     )
 
     @property

@@ -10,9 +10,11 @@ This is a multi-agent clinical research integrity system engineered to detect ou
 
 * **Agent Orchestration:** LangGraph
 
-* **Database & Vector Store:** PostgreSQL with `pgvector`
+* **Database & Vector Store:** PostgreSQL with `pgvector` (Local via Docker on port 5433)
 
-* **Storage & Deployment:** Google Cloud Storage (GCS), Google Cloud Run, Docker
+* **Storage & Deployment:** MinIO (Local S3-compatible storage) and Google Cloud Storage (GCS)
+
+* **Embeddings:** Local Sentence-Transformers (`all-MiniLM-L6-v2`, 384-dim) and HuggingFace Inference API
 
 * **Evaluation:** Layer-1 Unit Testing Each Agent in Isolation + LLM-as-a-judge scoring frameworks
 
@@ -22,17 +24,21 @@ This is a multi-agent clinical research integrity system engineered to detect ou
 
   `pip install -r requirements.txt` *(or via `pip install -e .` utilizing `pyproject.toml`)*
 
+* **Run Local Infrastructure (DB & Storage):**
+
+  `docker compose up -d`
+
 * **Run Dev Server:**
 
   `uvicorn api.main:app --reload`
 
 * **Run Ingestion Pipeline:**
 
-  `python ingestion/run_ingestion.py`
+  `python -m ingestion.run_ingestion`
 
 * **Run Processing Pipeline:**
 
-  `python processing/run_processing.py`
+  `python -m processing.run_processing`
 
 * **Run Unit Tests:**
 
@@ -69,3 +75,5 @@ This is a multi-agent clinical research integrity system engineered to detect ou
 * **API Component Isolation:** FastAPI routes rely strictly on dependency injection (`api/dependencies.py`) and enforce rigorous typing and validation via Pydantic (`api/schemas.py`).
 
 * **Tool Modularity:** External data queries and utilities are abstracted into shared toolsets (`tools/pubmed_tools.py`, `tools/clinical_tools.py`) rather than being hardcoded inside individual agent scripts.
+
+* **Hybrid Storage Strategy:** Supports both Cloud (GCS) and Local (MinIO) storage backends via `storage_mode` setting in `.env`.
