@@ -16,7 +16,7 @@ This is a multi-agent clinical research integrity system engineered to detect ou
 
 * **Embeddings:** Local Sentence-Transformers (`all-MiniLM-L6-v2`, 384-dim) and HuggingFace Inference API
 
-* **Evaluation:** Layer-1 Unit Testing Each Agent in Isolation + LLM-as-a-judge scoring frameworks
+* **Evaluation:** Layer-1 - unit testing each agent in isolation - as of now
 
 ## 2. Development, Build, and Test Commands
 
