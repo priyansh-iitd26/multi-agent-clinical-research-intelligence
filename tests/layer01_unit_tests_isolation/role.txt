@@ -1,0 +1,19 @@
+All 6 specialist agents test the same 6 categories:
+
+1. Happy path — no signals — LLM says "NO_SIGNALS_FOUND", verify state updates correctly
+2. Happy path — signal detection — LLM outputs JSON signal, verify it's parsed correctly into state
+3. Tool loop execution — LLM requests tools in sequence, verify _execute_tool was called with correct names/order
+4. Malformed JSON resilience — LLM outputs broken JSON, verify agent doesn't crash and returns 0 signals
+5. Tool failure recovery — tool returns an error string, verify agent continues gracefully
+6. Critical exception handling — LLM throws an exception, verify it's caught and logged in error_log
+
+What's NOT being measured (because everything is mocked):
+
+- Real tool correctness — tools like search_studies_by_meaning, fetch_study_details, compare_filing_vs_papers are never actually executed; _execute_tool is patched to return canned strings
+- LLM reasoning quality — the LLM is fully mocked; there's no evaluation of whether the agent's prompt actually produces correct decisions on real data
+- Signal precision/recall — no ground-truth comparison; tests only verify the parser extracts JSON correctly, not whether the agent should have flagged something
+- Tool selection accuracy — tests verify tools are called when the mock LLM requests them, but never evaluate whether the agent chose the right tools for a given scenario
+- End-to-end correctness — no real database queries, no real API calls, no actual PubMed/ClinicalTrials.gov data
+
+In short: these are plumbing tests — they verify the agent's control flow, error handling, JSON parsing, and state management work correctly. 
+They do NOT measure any real agent intelligence, tool correctness, or detection accuracy.
