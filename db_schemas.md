@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS chunks (
     chunk_id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nct_id          TEXT REFERENCES studies(nct_id),
     chunk_text      TEXT,
-    embedding       VECTOR(1536),
+    embedding       VECTOR(384),
     chunk_index     INT,
     source          TEXT
 );
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS episodes(
   nct_id TEXT,
   content TEXT NOT NULL,
   outcome TEXT,
-  embedding VECTOR(1536),
+  embedding VECTOR(384),
   created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -160,16 +160,16 @@ nct_id      : NCT04788680       ← links back to studies table
 chunk_text  : "SPONSOR: Novo Nordisk
                PRIMARY OUTCOME: Reduction in HbA1c at 26 weeks
                RESULTS POSTED: NO"
-embedding   : [0.023, -0.041, 0.891, ...]  ← 1536 numbers
+embedding   : [0.023, -0.041, 0.891, ...]  ← 384 numbers
 chunk_index : 0                 ← position in the document
 source      : study             ← came from ClinicalTrials.gov
 ```
 
 **Why we need it:**
-This is the heart of semantic search. When an agent asks "find me studies where the sponsor never posted results", the system converts that question into 1536 numbers and finds the chunks whose numbers are most similar. This is called vector similarity search — and it only works because of this table.
+This is the heart of semantic search. When an agent asks "find me studies where the sponsor never posted results", the system converts that question into 384 numbers and finds the chunks whose numbers are most similar. This is called vector similarity search — and it only works because of this table.
 
 **The special column:**
-`embedding VECTOR(1536)` — this is what pgvector adds. A normal PostgreSQL column stores text or numbers. This column stores 1536 floating point numbers representing the meaning of the text. No other relational database can do this natively.
+`embedding VECTOR(384)` — this is what pgvector adds. A normal PostgreSQL column stores text or numbers. This column stores 384 floating point numbers representing the meaning of the text. No other relational database can do this natively.
 
 **Who writes to it:**
 `vector_store.py` during processing — after chunker.py and embedder.py have done their work.
@@ -288,7 +288,7 @@ Track Record agent, Pattern Finder agent, `GET /api/v1/sponsors/{name}` endpoint
 | Table                | One Line                               | Written by          | Read by            |
 | -------------------- | -------------------------------------- | ------------------- | ------------------ |
 | `studies`          | Master record of every clinical trial  | Ingestion pipeline  | Every agent        |
-| `chunks`           | Text + 3072-number embedding per chunk | Processing pipeline | Every search tool  |
+| `chunks`           | Text + 384-dim embedding per chunk | Processing pipeline | Every search tool  |
 | `signals`          | Every finding from every agent         | Analysis router     | API endpoints      |
 | `hitl_reviews`     | Every human review decision            | Review router       | Procedural memory  |
 | `sponsor_profiles` | Credibility profile per sponsor        | Semantic store      | Track record agent |
