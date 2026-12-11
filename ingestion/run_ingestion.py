@@ -50,10 +50,15 @@ logger = setup_logging(__name__)
 
 # list of medical conditions we will search for
 # for each condition in this list, we ask ClinicalTrials.gov
-# for matching studies - starting small with just 2-3 conditions
-# for testing
+# for matching studies (for testing)
 SEARCH_CONDITIONS = [
-    "diabetes"
+    "diabetes",
+    "obesity",
+    "heart failure",
+    "breast cancer",
+    "depression",
+    "rheumatoid arthritis",
+    "Alzheimer's disease"
 ]
 
 # how many max studies to fetch for EACH condition above
