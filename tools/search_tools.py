@@ -29,8 +29,7 @@
 import asyncio
 import json
 from langchain_core.tools import tool
-from openai import AsyncOpenAI
-from config.settings import settings
+from processing.embedder import Embedder
 
 from processing.vector_store import VectorStore
 # VectorStore gives us semantic search over study chunks
@@ -134,21 +133,16 @@ def _run_async(coroutine):
     # if a loop is already active, run_until_complete() raises
     # RuntimeError("This event loop is already running")
 
-
-client = AsyncOpenAI(api_key=settings.huggingface_api_key, base_url=settings.huggingface_base_url)
-
-EMBEDDING_MODEL = settings.huggingface_embedding_model
+# shared local embedding model
+_embedder = Embedder()
 
 async def get_embedding(text: str) -> list[float]:
     """
-    Generate an embedding for the given text using OpenAI
+    Generate an embedding for the given text using local SentenceTransformer
+    Uses the same model as document ingestion
     """
-    response = await client.embeddings.create(
-        model=EMBEDDING_MODEL,
-        input=text,
-    )
 
-    return response.data[0].embedding
+    return _embedder.embed_query(text)
 
 
 # TOOL 1: search_studies_by_meaning
@@ -201,9 +195,7 @@ def search_studies_by_meaning(
 
     try:
 
-        query_embedding = _run_async(
-            get_embedding(query)
-        )
+        query_embedding = get_embedding(query)
 
         results = _run_async(
             _vector_store.search(
@@ -579,9 +571,7 @@ def search_study_chunks_by_nct_id(
     try:
         if query:
 
-            query_embedding = _run_async(
-                get_embedding(query)
-            )
+            query_embedding = get_embedding(query)
 
             results = _run_async(
                 _vector_store.search(
@@ -656,9 +646,7 @@ def search_papers_by_meaning(
 
     try:
 
-        query_embedding = _run_async(
-            get_embedding(query)
-        )
+        query_embedding = get_embedding(query)
 
         results = _run_async(
             _vector_store.search(
