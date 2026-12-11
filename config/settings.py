@@ -28,31 +28,6 @@ class Settings(BaseSettings):
         extra = "ignore",
     )
 
-    huggingface_api_key : str = Field(
-        ...,
-        description = "HuggingFace API Token for LLM and Embeddings"
-    )
-
-    huggingface_base_url : str = Field(
-        default = "https://router.huggingface.co/v1",
-        description = "HuggingFace Chat Completion API Base URL"
-    )
-
-    huggingface_embedding_model : str = Field(
-        default = "Qwen/Qwen3-Embedding-8B",
-        description = "HuggingFace Model used to generate the vector embeddings"
-    )
-
-    huggingface_embedding_provider : str = Field(
-        default = "scaleway",
-        description = "Inference Provider for embedding generation"
-    )
-
-    huggingface_chat_model : str = Field(
-        default = "meta-llama/Llama-3.3-70B-Instruct",
-        description = "HuggingFace model used for Agent Reasoning"
-    )
-
     groq_chat_model: str = Field(
         default="openai/gpt-oss-120b",
         description="Groq Chat Model for Agent Reasoning"
