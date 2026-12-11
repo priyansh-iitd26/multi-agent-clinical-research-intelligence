@@ -39,8 +39,10 @@ import uuid
 # two episodes ever clash in the database
 
 from datetime import datetime, UTC
-from openai import AsyncOpenAI
 import asyncpg
+import asyncio
+
+from processing.embedder import get_embedder
 from config.settings import settings
 
 from config.logging_config import setup_logging
@@ -87,9 +89,7 @@ class EpisodicStore:
 
         self._pool: asyncpg.Pool | None = None
 
-        # for converting episode_content into 1536-number vector embeddings
-        self._openai = AsyncOpenAI(api_key=settings.huggingface_api_key, base_url=settings.huggingface_base_url)
-        self._embedding_model = settings.huggingface_embedding_model
+        self._embedder = get_embedder()
         # NOTE: the embedding model must match the embedding model used in embedder.py
         # because episode embeddings and chunk embeddings must be
         # in the same vector space to be comparable
@@ -189,7 +189,7 @@ class EpisodicStore:
 
     async def _embed(self, text: str) -> list[float]:
         """
-        converts any text string (episodic_content) into a 1536-number vector embedding
+        converts any text string (episodic_content) into a 384-number vector embedding
 
         we use this method in TWO places:
         1. when SAVING an episode - embed the content so it can
@@ -198,19 +198,18 @@ class EpisodicStore:
            compare it against stored episode embeddings
         """
 
-        response = await self._openai.embeddings.create(
-            # embeddings.create() sends text to OpenAI and gets
-            # back vector embeddings 
-            # we await it because it is a network request
+        if not text or not text.strip():
+            raise ValueError("Embedding text cannot be empty!")
 
-            model = self._embedding_model,
-            input = text,
-            # here we pass one string at a time because episodes
-            # are saved and searched one at a time, unlike the
-            # processing layer where we batched 50 chunks at once in an API call
+        # asyncio.to_thread() runs the synchronous embedding generation in a separate thread
+        # preventing it from blocking the asynchronous event loop while 
+        # SentenceTransformer generates the vector
+        embedding = await asyncio.to_thread(
+            self._embedder.embed_query,
+            text
         )
 
-        return response.data[0].embedding
+        return embedding
 
     # public core method : save_episode
 
