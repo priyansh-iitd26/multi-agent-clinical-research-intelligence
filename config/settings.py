@@ -63,8 +63,8 @@ class Settings(BaseSettings):
         description="Groq Chat Model for Agent Reasoning"
     )
 
-    groq_api_key : str | None = Field(
-        default = None,
+    groq_api_key : str = Field(
+        ...,
         description="Groq API Key for Agent Reasoning"
     )
 

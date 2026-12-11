@@ -17,7 +17,8 @@
 
 import json
 import re
-from langchain_openai import ChatOpenAI
+# from langchain_openai import ChatOpenAI
+from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
 from graph.state import GraphState, SignalOutput
@@ -58,14 +59,14 @@ AGENT_TOOLS = [
 _procedural = ProceduralStore()
 _episodic   = EpisodicStore()
 
-_llm = ChatOpenAI(
-    model = settings.huggingface_chat_model,
-    base_url = settings.huggingface_base_url,
-    temperature = 0.2,
+_llm = ChatGroq(
+    model = settings.groq_chat_model,
+    api_key = settings.groq_api_key,
+    base_url = settings.groq_base_url,
+    temperature = 0.2
     # slightly higher temperature than other agents -
     # pattern finding requires more creative lateral thinking
     # to connect dots across different studies and sponsors
-    api_key = settings.huggingface_api_key
 ).bind_tools(AGENT_TOOLS)
 
 

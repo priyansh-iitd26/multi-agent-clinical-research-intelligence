@@ -19,7 +19,8 @@
 # <  0.65 -> sent to human review queue (hitl_reviews)
 
 import json
-from langchain_openai import ChatOpenAI
+# from langchain_openai import ChatOpenAI
+from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from langchain_core.tools import tool
 
@@ -73,11 +74,11 @@ _semantic   = SemanticStore()
 # reads and updates sponsor credibility profiles
 
 
-_llm = ChatOpenAI(
-    model = settings.huggingface_chat_model,
-    base_url = settings.huggingface_base_url,
-    temperature = 0.1,
-    api_key = settings.huggingface_api_key
+_llm = ChatGroq(
+    model = settings.groq_chat_model,
+    api_key = settings.groq_api_key,
+    base_url = settings.groq_base_url,
+    temperature = 0
 ).bind_tools(AGENT_TOOLS)
 # .bind_tools() attaches our tool list to the chat model
 # now when gpt-4o reasons and decides it needs to search the database,

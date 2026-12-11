@@ -18,7 +18,8 @@
 
 import uuid
 
-from langchain_openai import ChatOpenAI
+# from langchain_openai import ChatOpenAI
+from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from graph.state import GraphState, SignalOutput
@@ -29,11 +30,11 @@ from config.logging_config import setup_logging
 logger = setup_logging(__name__)
 
 # llm instance
-llm = ChatOpenAI(
-    model = settings.huggingface_chat_model,
-    base_url = settings.huggingface_base_url,
-    temperature = 0.1,
-    api_key = settings.huggingface_api_key
+llm = ChatGroq(
+    model = settings.groq_chat_model,
+    api_key = settings.groq_api_key,
+    base_url = settings.groq_base_url,
+    temperature = 0
 )
 
 
