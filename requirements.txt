@@ -25,3 +25,4 @@ httpx
 python-multipart
 tenacity
 structlog
+langchain-groq
