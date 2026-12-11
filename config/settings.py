@@ -38,6 +38,11 @@ class Settings(BaseSettings):
         description="Groq API Key for Agent Reasoning"
     )
 
+    embedding_model: str = Field(
+        default="all-MiniLM-L6-v2",
+        description="Local Sentence Transformers embedding model"
+    )
+
     langsmith_api_key : str | None = Field(
         default = None,
         description = "Langsmith API Key for Agent Tracing"

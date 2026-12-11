@@ -50,7 +50,7 @@ class Embedder:
         # 'all-MiniLM-L6-v2' is a fast, lightweight model that produces 384-dim vectors.
         # It will be downloaded once and cached on your machine.
         try:
-            self._model = SentenceTransformer('all-MiniLM-L6-v2')
+            self._model = SentenceTransformer(settings.embedding_model)
             logger.info(
                 f"Local Embedder initialized! | model=all-MiniLM-L6-v2 | dims=384"
             )
@@ -157,3 +157,13 @@ class Embedder:
         except Exception:
             logger.exception("Query embedding generation failed!")
             raise
+
+
+from functools import lru_cache
+
+@lru_cache(maxsize=1)
+def get_embedder() -> Embedder:
+    """
+    caches the instance Embedder(), so subsequent calls use the same instance
+    """
+    return Embedder()
