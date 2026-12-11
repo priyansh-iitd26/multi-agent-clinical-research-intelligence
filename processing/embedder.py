@@ -135,3 +135,25 @@ class Embedder:
         except Exception as e:
             logger.error(f"Local embedding failed: {e}")
             return []
+
+    def embed_query(self, text: str) -> list[float]:
+        """
+        generate an embedding for search query using same local
+        SentenceTransformer model as used for chunks embeddings
+        """
+
+        if not text or not text.strip():
+            raise ValueError("Query text cannot be empty!")
+
+        try:
+            embedding = self._model.encode(
+                text,
+                convert_to_numpy=True,
+                normalize_embeddings=False
+            )
+
+            return embedding.tolist()
+
+        except Exception:
+            logger.exception("Query embedding generation failed!")
+            raise
