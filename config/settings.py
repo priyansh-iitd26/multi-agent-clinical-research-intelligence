@@ -53,11 +53,6 @@ class Settings(BaseSettings):
         description = "HuggingFace model used for Agent Reasoning"
     )
 
-    groq_base_url : str = Field(
-        default="https://api.groq.com/openai/v1",
-        description="Groq API Base URL"
-    )
-
     groq_chat_model: str = Field(
         default="openai/gpt-oss-120b",
         description="Groq Chat Model for Agent Reasoning"

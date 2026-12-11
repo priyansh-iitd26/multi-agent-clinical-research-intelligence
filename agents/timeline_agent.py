@@ -63,7 +63,6 @@ _episodic = EpisodicStore()
 _llm = ChatGroq(
     model = settings.groq_chat_model,
     api_key = settings.groq_api_key,
-    base_url = settings.groq_base_url,
     temperature = 0,
 ).bind_tools(AGENT_TOOLS)
 
