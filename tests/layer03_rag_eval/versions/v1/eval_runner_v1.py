@@ -24,6 +24,8 @@ from graph.graph_builder import graph
 from graph.hitl import CONFIDENCE_THRESHOLDS
 from graph.state import GraphState
 
+from memory.procedural_store import ProceduralStore
+
 BASE_DIR = Path(__file__).resolve().parent # points to `tests/layer03_rag_eval/versions/v1/`
 DATASET_PATH = Path(
     os.getenv(
@@ -72,6 +74,15 @@ def load_eval_dataset(
             cases.append(row)
 
     return cases
+
+async def initialize_procedural_memory():
+
+    store = ProceduralStore()
+
+    try:
+        await store.initialize_defaults()
+    finally:
+        await store.close()
 
 def infer_hitl_routing(signals: list[dict[str, Any]]) -> str:
     """
@@ -207,6 +218,8 @@ async def run_all(
 
     if not cases:
         raise FileNotFoundError(f"No evaluation cases found at {dataset_path}")
+
+    await initialize_procedural_memory()
 
     results_path.parent.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
