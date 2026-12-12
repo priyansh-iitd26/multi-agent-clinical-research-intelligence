@@ -162,7 +162,7 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
             recorded_tools.append(
                 {
                     "name": tool_name,
-                    "input_paramters": tool_args,
+                    "input_parameters": tool_args,
                     "output": result
                 }
             )
