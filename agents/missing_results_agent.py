@@ -21,7 +21,7 @@
 import json
 # from langchain_openai import ChatOpenAI
 from langchain_groq import ChatGroq
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
 from langchain_core.tools import tool
 
 from graph.state import GraphState, SignalOutput
@@ -194,7 +194,7 @@ studies with missing results. Generate signals for every violation you find.
             # response.content => text the agent wrote
             # response.tool_calls => tools the agent wants to call
 
-            messages.append(AIMessage(content=response.content or ""))
+            messages.append(response)
             # adding the agent's response to the conversation history
             # this is how LangGraph maintains conversation context -
             # every message is appended so the agent always sees
@@ -218,8 +218,9 @@ studies with missing results. Generate signals for every violation you find.
                 # and calls it with the arguments gpt-4o specified
 
                 messages.append(
-                    HumanMessage(
-                        content = f"Tool result for {tool_call['name']}:\n{tool_result}"
+                    ToolMessage(
+                        content=str(tool_result),
+                        tool_call_id=tool_call["id"]
                     )
                 )
 
@@ -320,17 +321,16 @@ async def _execute_tool(tool_call: dict, available_tools: list) -> str:
     tool_name = tool_call.get("name", "")
     tool_args = tool_call.get("args", {})
 
-    tool_func = None
+    tool_func = next(
+        (t for t in available_tools if t.name == tool_name),
+        None
+    )
 
-    for t in available_tools:
-        if t.name == tool_name:
-            tool_func = t
-            break
     # searching through available_tools to find the one with matching name
     # t.name is the tool's registered name from the @tool decorator
 
     if tool_func is None:
-        return f"Error: Tool '{tool_name}' not found in agent's toolset!"
+        raise ValueError(f"Tool not found: {tool_name}")
 
     try:
         result = await tool_func.ainvoke(tool_args)

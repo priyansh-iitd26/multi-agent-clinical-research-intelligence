@@ -17,7 +17,7 @@ import json
 import re
 # from langchain_openai import ChatOpenAI
 from langchain_groq import ChatGroq
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
 
 from graph.state import GraphState, SignalOutput
 from memory.procedural_store import ProceduralStore
@@ -140,7 +140,7 @@ Begin safety comparison now. Prioritise patient safety — when in doubt, flag i
 
         for iteration in range(max_iterations):
             response = await _llm.ainvoke(messages)
-            messages.append(AIMessage(content = response.content or ""))
+            messages.append(response)
 
             if not response.tool_calls:
                 logger.info(f"{AGENT_NAME} | Analysis completed! | iteration = {iteration+1}")
@@ -150,7 +150,10 @@ Begin safety comparison now. Prioritise patient safety — when in doubt, flag i
             for tool_call in response.tool_calls:
                 tool_result = await _execute_tool(tool_call, AGENT_TOOLS)
                 messages.append(
-                    HumanMessage(content = f"Tool result for {tool_call['name']}:\n{tool_result}")
+                    ToolMessage(
+                        content=str(tool_result),
+                        tool_call_id=tool_call["id"]
+                    )
                 )
 
         await _episodic.save_episode(
@@ -210,7 +213,7 @@ async def _execute_tool(tool_call: dict, available_tools: list) -> str:
     tool_func = next((t for t in available_tools if t.name == tool_name), None)
 
     if tool_func is None:
-        return f"Error: Tool '{tool_name}' not found"
+        raise ValueError(f"Tool not found: {tool_name}")
     
     try:
         result = await tool_func.ainvoke(tool_args)
