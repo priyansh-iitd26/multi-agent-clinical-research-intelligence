@@ -393,7 +393,7 @@ class EpisodicStore:
                 "nct_id":     row["nct_id"],
                 "content":    row["content"],
                 "outcome":    row["outcome"],
-                "similarity": round(float(row["similarity"]), 3),
+                "similarity": round(float(row["cosine_similarity"]), 3),
                 "created_at": str(row["created_at"])
             }
             for row in rows

@@ -75,6 +75,22 @@ CREATE TABLE IF NOT EXISTS episodes(
 CREATE INDEX IF NOT EXISTS episodes_embedding_idx
   ON episodes USING hnsw (embedding vector_cosine_ops);
 
+-- modification in episodes table (12 dec 2026)
+BEGIN;
+
+ALTER TABLE episodes
+ALTER COLUMN created_at DROP DEFAULT;
+
+ALTER TABLE episodes
+ALTER COLUMN created_at
+TYPE TIMESTAMPTZ
+USING created_at AT TIME ZONE 'UTC';
+
+ALTER TABLE episodes
+ALTER COLUMN created_at SET DEFAULT NOW();
+
+COMMIT;
+
 -- creating the procedures table
 
 CREATE TABLE IF NOT EXISTS procedures (
