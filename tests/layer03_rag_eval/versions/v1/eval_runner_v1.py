@@ -115,6 +115,7 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
         "messages": [],
         "signals": [],
         "agents_activated": [],
+        "target_agents": case.get("additional_metadata", {}).get("target_agents", []),
         "error_log": [],
         "final_brief": "",
         "run_complete": False,

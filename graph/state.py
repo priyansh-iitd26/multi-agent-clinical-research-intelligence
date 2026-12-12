@@ -1,4 +1,4 @@
-from typing import Any, TypedDict, Annotated
+from typing import Any, TypedDict, Annotated, NotRequired
 from langgraph.graph import add_messages
 from langchain_core.messages import BaseMessage
 
@@ -31,6 +31,7 @@ class GraphState(TypedDict):
 
     signals: Annotated[list[SignalOutput], _merge_lists]
     agents_activated: Annotated[list[str], _merge_lists]
+    target_agents: NotRequired[list[str]]
     error_log: Annotated[list, _merge_lists]
 
     final_brief: str

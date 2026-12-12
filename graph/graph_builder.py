@@ -1,18 +1,15 @@
-# wires all agents into a LangGraph StateGraph
-# defines which agents run, in what order, and how state flows
-
-# graph structure:
-# START
-#    -> supervisor_route
-#    -> [all 6 specialists run in PARALLEL]
-#    -> supervisor_compile (reads all signals, writes final brief)
-# END
+# wires all agents into a LangGraph StateGraph.
+# defines which agents run and how state flows between them.
 
 from langgraph.graph import StateGraph, START, END
-from langgraph.prebuilt import ToolNode
 
 from graph.state import GraphState
-from agents.supervisor import supervisor_route, supervisor_compile
+
+from agents.supervisor import (
+    supervisor_route,
+    supervisor_compile,
+)
+
 from agents.broken_promises_agent import broken_promises_node
 from agents.missing_results_agent import missing_results_node
 from agents.track_record_agent import track_record_node
@@ -20,102 +17,194 @@ from agents.pattern_finder_agent import pattern_finder_node
 from agents.side_effect_agent import side_effect_node
 from agents.timeline_agent import timeline_node
 
-from tools.search_tools import ALL_SEARCH_TOOLS
-from tools.clinical_tools import ALL_CLINICAL_TOOLS
-from tools.pubmed_tools import ALL_PUBMED_TOOLS
-
 from config.logging_config import setup_logging
 
 logger = setup_logging(__name__)
 
+# agent name -> graph node mapping
 
-ALL_TOOLS = ALL_SEARCH_TOOLS + ALL_CLINICAL_TOOLS + ALL_PUBMED_TOOLS
+AGENT_NODE_MAP = {
+    "broken_promises_agent": "broken_promises",
+    "missing_results_agent": "missing_results",
+    "track_record_agent": "track_record",
+    "pattern_finder_agent": "pattern_finder",
+    "side_effect_agent": "side_effect",
+    "timeline_agent": "timeline",
+}
+
+# conditional routing function
+
+def route_selected_agents(state: GraphState) -> list[str]:
+    """
+    determines which specialist agents should execute
+
+    if target_agents is provided, only those agents execute
+    if target_agents is empty or absent, all six agents execute
+    """
+
+    selected = state.get("target_agents") or list(AGENT_NODE_MAP.keys())
+
+    # validate input
+    if isinstance(selected, str) or not isinstance(selected, (list, tuple)):
+        raise TypeError(
+            "target_agents must be a list or tuple of agent names."
+        )
+
+    # remove duplicate agent names while preserving order
+    selected = list(dict.fromkeys(selected))
+
+    # validate agent names
+    unknown = set(selected) - set(AGENT_NODE_MAP.keys())
+
+    if unknown:
+        raise ValueError(
+            f"Unknown target agents: {sorted(unknown)}"
+        )
+
+    selected_nodes = [
+        AGENT_NODE_MAP[agent_name]
+        for agent_name in selected
+    ]
+
+    logger.info(
+        f"Routing to selected agents: {selected_nodes}"
+    )
+
+    return selected_nodes
+
+
+# building the graph
 
 def build_graph():
     """
     builds and compiles the complete agent graph
 
-    returns a compiled LangGraph graph ready to invoke
-    we call this once at startup and reuse the compiled graph
+    workflow:
+
+        START
+          |
+          v
+    supervisor_route
+          |
+          v
+    Conditional agent routing
+          |
+          +------> Selected specialist agents (parallel)
+          |
+          v
+    supervisor_compile
+          |
+          v
+         END
     """
 
     logger.info("Building the agent graph...")
 
-    graph = StateGraph(GraphState)
-    # every node in the graph receives and returns GraphState
+    workflow = StateGraph(GraphState)
 
-    # ToolNode is a special LangGraph node that executes tool calls
-    # when an agent returns a message with tool_calls, LangGraph
-    # routes to this node which runs the actual tool functions
-    tool_node = ToolNode(ALL_TOOLS)
+    # supervisor routing node
 
-    # adding all nodes
-    graph.add_node("supervisor_route", supervisor_route)
+    workflow.add_node(
+        "supervisor_route",
+        supervisor_route
+    )
 
-    graph.add_node("broken_promises", broken_promises_node)
-    logger.info("Node added: broken_promises_agent")
+    # six specialist nodes
 
-    graph.add_node("missing_results", missing_results_node)
-    logger.info("Node added: missing_results_agent")
+    workflow.add_node(
+        "broken_promises",
+        broken_promises_node
+    )
 
-    graph.add_node("track_record", track_record_node)
-    logger.info("Node added: track_record_agent")
+    workflow.add_node(
+        "missing_results",
+        missing_results_node
+    )
 
-    graph.add_node("pattern_finder", pattern_finder_node)
-    logger.info("Node added: pattern_finder_agent")
+    workflow.add_node(
+        "track_record",
+        track_record_node
+    )
 
-    graph.add_node("side_effect", side_effect_node)
-    logger.info("Node added: side_effect_agent")
+    workflow.add_node(
+        "pattern_finder",
+        pattern_finder_node
+    )
 
-    graph.add_node("timeline", timeline_node)
-    logger.info("Node added: timeline_agent")
+    workflow.add_node(
+        "side_effect",
+        side_effect_node
+    )
 
-    graph.add_node("tools", tool_node)
+    workflow.add_node(
+        "timeline",
+        timeline_node
+    )
 
-    graph.add_node("supervisor_compile", supervisor_compile)
+    # supervisor compilation node
 
-    # adding all edges
-    graph.add_edge(START, "supervisor_route")
+    # defer=True ensures that supervisor_compile
+    # waits until the selected agent branches finish
 
-    # all 6 specialists receive the same state simultaneously
-    # LangGraph runs them in parallel - not sequentially
-    # this means a 6-agent run takes as long as the slowest agent,
-    # not the sum of all agent times - massive performance gain
-    
-    graph.add_edge("supervisor_route", "broken_promises")
-    graph.add_edge("supervisor_route", "missing_results")
-    graph.add_edge("supervisor_route", "track_record")
-    graph.add_edge("supervisor_route", "pattern_finder")
-    graph.add_edge("supervisor_route", "side_effect")
-    graph.add_edge("supervisor_route", "timeline")
+    workflow.add_node(
+        "supervisor_compile",
+        supervisor_compile,
+        defer=True
+    )
 
-    # after all specialists finish, supervisor_compile runs
-    # it reads all signals from state and writes the final brief
+    # defining graph edges
 
-    graph.add_edge("broken_promises", "supervisor_compile")
-    graph.add_edge("missing_results", "supervisor_compile")
-    graph.add_edge("track_record", "supervisor_compile")
-    graph.add_edge("pattern_finder", "supervisor_compile")
-    graph.add_edge("side_effect", "supervisor_compile")
-    graph.add_edge("timeline", "supervisor_compile")
+    # START -> supervisor_route
 
-    graph.add_edge("supervisor_compile", END)
+    workflow.add_edge(
+        START,
+        "supervisor_route"
+    )
 
-    # compiling the graph
-    # compile() validates all edges, checks all nodes are reachable,
-    # and returns a runnable graph object
-    
-    compiled = graph.compile()
+    # conditional routing to selected agents
 
+    workflow.add_conditional_edges(
+        "supervisor_route",
+        route_selected_agents,
+        path_map={
+            node: node
+            for node in AGENT_NODE_MAP.values()
+        }
+    )
+
+    # specialist agents -> supervisor_compile
+
+    # these are individual edges, not a fixed six-agent barrier
+
+    # because supervisor_compile is deferred, it
+    # executes after all selected branches finish
+
+    for agent_node in AGENT_NODE_MAP.values():
+
+        workflow.add_edge(
+            agent_node,
+            "supervisor_compile"
+        )
+
+    # supervisor_compile -> END
+
+    workflow.add_edge(
+        "supervisor_compile",
+        END
+    )
+
+    # compile graph
+
+    compiled = workflow.compile()
 
     logger.info(
-        f"Graph compiled successfully! | nodes = 8"
+        f"Graph compiled successfully! | "
+        f"nodes = {len(AGENT_NODE_MAP) + 2}"
     )
 
     return compiled
 
 
-# build the graph once at module import time
-# all API requests share this single compiled graph instance
-# building it once at startup avoids rebuild overhead per request
+# build graph once at module import time
+
 graph = build_graph()
