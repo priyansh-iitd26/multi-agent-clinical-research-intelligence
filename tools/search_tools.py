@@ -75,64 +75,6 @@ _vector_store   = VectorStore()
 _episodic_store = EpisodicStore()
 _semantic_store = SemanticStore()
 
-# LangGraph tools are called synchronously by the framework -
-# LangGraph does not await tool functions
-# but all our store methods are async - they use await
-
-# this creates a sync/async mismatch :
-#   - LangGraph calls the tool like a normal function
-#   - our database methods return coroutines that must be awaited
-
-# _run_async() acts as a bridge between synchronous tool code
-# and asynchronous database operations
-
-# it executes the coroutine and blocks until the async task
-# finishes, allowing synchronous tool functions to use async
-# database methods transparently
-
-# example:
-#     result = _run_async(store.save_episode(...))
-
-# so the tool behaves synchronously even though the underlying
-# database operation is asynchronous
-
-def _run_async(coroutine):
-    """
-    runs an async coroutine from synchronous code
-
-    - coroutine
-    calling an async function does NOT execute it immediately
-
-        data = store.search(...)          # coroutine object
-        data = await store.search(...)    # executes and returns result
-
-    - a coroutine is simply a suspended computation waiting to be
-    executed by python's asyncio event loop
-
-    this helper takes such a coroutine, runs it to completion,
-    waits for the result, and returns it to synchronous code
-
-    args:
-        coroutine: an unawaited coroutine returned by an async function
-
-    returns:
-        the value produced by the async function
-    """
-
-    # retrieve the current asyncio event loop
-    # the event loop is responsible for scheduling and executing
-    # asynchronous tasks such as database queries and network requests
-    loop = asyncio.get_event_loop()
-
-    # execute the coroutine until it completes, block the current thread
-    # while it runs, and return its result
-    return loop.run_until_complete(coroutine)
-
-    # NOTE:
-    # this only works if the event loop is NOT already running
-    # if a loop is already active, run_until_complete() raises
-    # RuntimeError("This event loop is already running")
-
 # shared local embedding model
 _embedder = Embedder()
 
@@ -142,12 +84,18 @@ async def get_embedding(text: str) -> list[float]:
     Uses the same model as document ingestion
     """
 
-    return _embedder.embed_query(text)
+    if not text or not text.strip():
+        raise ValueError("Query cannot be empty.")
+
+    return await asyncio.to_thread(
+        _embedder.embed_query,
+        text
+    )
 
 
 # TOOL 1: search_studies_by_meaning
 @tool
-def search_studies_by_meaning(
+async def search_studies_by_meaning(
     query: str,
     top_k: int = 5,
     source_filter: str = "study",
@@ -195,16 +143,14 @@ def search_studies_by_meaning(
 
     try:
 
-        query_embedding = get_embedding(query)
+        query_embedding = await get_embedding(query)
 
-        results = _run_async(
-            _vector_store.search(
-                query_embedding = query_embedding,
-                top_k = top_k,
-                source_filter = source_filter
-            )
+        results = await _vector_store.search(
+            query_embedding = query_embedding,
+            top_k = top_k,
+            source_filter = source_filter
         )
-        # _run_async() runs the async search() method synchronously
+    
         # results is a list of dictionaries, each containing:
         # {"chunk_text": "...", "nct_id": "...", "similarity": 0.87, ...}
 
@@ -242,7 +188,7 @@ def search_studies_by_meaning(
 
 # TOOL 2: search_past_episodes
 @tool
-def search_past_episodes(
+async def search_past_episodes(
     query: str,
     agent_name: str,
     top_k: int = 3,
@@ -276,12 +222,10 @@ def search_past_episodes(
     )
 
     try:
-        episodes = _run_async(
-            _episodic_store.search_episodes(
-                query = query,
-                agent_name = agent_name,
-                top_k = top_k,
-            )
+        episodes = await _episodic_store.search_episodes(
+            query=query,
+            agent_name=agent_name,
+            top_k=top_k,
         )
 
         if not episodes:
@@ -307,7 +251,7 @@ def search_past_episodes(
 
 # TOOL 3: save_episode
 @tool
-def save_episode(
+async def save_episode(
     agent_name: str,
     content: str,
     nct_id: str = "",
@@ -346,13 +290,11 @@ def save_episode(
     )
 
     try:
-        episode_id = _run_async(
-            _episodic_store.save_episode(
-                agent_name = agent_name,
-                episodic_content = content,
-                nct_id = nct_id if nct_id else None,
-                outcome = outcome
-            )
+        episode_id = await _episodic_store.save_episode(
+            agent_name = agent_name,
+            episodic_content = content,
+            nct_id = nct_id if nct_id else None,
+            outcome = outcome
         )
 
         return json.dumps({
@@ -369,7 +311,7 @@ def save_episode(
 
 # TOOL 4: get_sponsor_profile
 @tool
-def get_sponsor_profile(sponsor_name: str) -> str:
+async def get_sponsor_profile(sponsor_name: str) -> str:
     """
     Retrieve everything MOSAIC knows about a specific research sponsor.
 
@@ -396,9 +338,7 @@ def get_sponsor_profile(sponsor_name: str) -> str:
     )
 
     try:
-        profile = _run_async(
-            _semantic_store.get_sponsor_profile(sponsor = sponsor_name)
-        )
+        profile = await _semantic_store.get_sponsor_profile(sponsor = sponsor_name)
 
         if profile is None:
             # this sponsor has never been analysed before
@@ -424,7 +364,7 @@ def get_sponsor_profile(sponsor_name: str) -> str:
 
 # TOOL 5: update_sponsor_profile
 @tool
-def update_sponsor_profile(
+async def update_sponsor_profile(
     sponsor_name:       str,
     results_posted:     bool = False,
     had_broken_promise: bool = False,
@@ -460,13 +400,11 @@ def update_sponsor_profile(
     )
 
     try:
-        _run_async(
-            _semantic_store.update_sponsor_knowledge(
-                sponsor = sponsor_name,
-                results_posted = results_posted,
-                had_broken_promise = had_broken_promise,
-                delay_days = delay_days
-            )
+        await _semantic_store.update_sponsor_knowledge(
+            sponsor = sponsor_name,
+            results_posted = results_posted,
+            had_broken_promise = had_broken_promise,
+            delay_days = delay_days
         )
 
         return json.dumps({
@@ -485,7 +423,7 @@ def update_sponsor_profile(
 
 # TOOL 6: get_low_credibility_sponsors
 @tool
-def get_low_credibility_sponsors(
+async def get_low_credibility_sponsors(
     threshold:   float = 0.6,
     min_studies: int   = 3
 ) -> str:
@@ -512,11 +450,9 @@ def get_low_credibility_sponsors(
     )
 
     try:
-        sponsors = _run_async(
-            _semantic_store.get_low_credibility_sponsors(
-                threshold = threshold,
-                min_studies = min_studies,
-            )
+        sponsors = await _semantic_store.get_low_credibility_sponsors(
+            threshold = threshold,
+            min_studies = min_studies,
         )
 
         if not sponsors:
@@ -540,7 +476,7 @@ def get_low_credibility_sponsors(
 
 # TOOL 7: search_study_chunks_by_nct_id
 @tool
-def search_study_chunks_by_nct_id(
+async def search_study_chunks_by_nct_id(
     nct_id: str,
     query:  str = "",
 ) -> str:
@@ -571,15 +507,14 @@ def search_study_chunks_by_nct_id(
     try:
         if query:
 
-            query_embedding = get_embedding(query)
+            query_embedding = await get_embedding(query)
 
-            results = _run_async(
-                _vector_store.search(
-                    query_embedding = query_embedding,
-                    top_k = 5,
-                    nct_id_filter = nct_id
-                )
+            results = await _vector_store.search(
+                query_embedding = query_embedding,
+                top_k = 5,
+                nct_id_filter = nct_id
             )
+
         else:
             # no query - get ALL chunks from this study
             # useful when the agent needs to read the complete study record
@@ -613,7 +548,7 @@ def search_study_chunks_by_nct_id(
 
 # TOOL 8: search_papers_by_meaning
 @tool
-def search_papers_by_meaning(
+async def search_papers_by_meaning(
     query: str,
     top_k: int = 5,
 ) -> str:
@@ -646,14 +581,12 @@ def search_papers_by_meaning(
 
     try:
 
-        query_embedding = get_embedding(query)
+        query_embedding = await get_embedding(query)
 
-        results = _run_async(
-            _vector_store.search(
-                query_embedding = query_embedding,
-                top_k = top_k,
-                source_filter = "paper"
-            )
+        results = await _vector_store.search(
+            query_embedding = query_embedding,
+            top_k = top_k,
+            source_filter = "paper"
         )
 
         if not results:

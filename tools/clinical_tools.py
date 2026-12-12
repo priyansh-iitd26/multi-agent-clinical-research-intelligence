@@ -30,7 +30,6 @@
 # when they specifically need live or detailed data
 
 import json
-import asyncio
 from langchain_core.tools import tool
 
 from ingestion.clinical_trials_client import ClinicalTrialsClient
@@ -62,37 +61,9 @@ logger = setup_logging(__name__)
 
 _parser = DocumentParser()
 
-
-def _run_async(coroutine):
-    """
-    runs an async coroutine from synchronous code
-
-    - coroutine
-    calling an async function does NOT execute it immediately
-
-        data = store.search(...)          # coroutine object
-        data = await store.search(...)    # executes and returns result
-
-    - a coroutine is simply a suspended computation waiting to be
-    executed by python's asyncio event loop
-
-    this helper takes such a coroutine, runs it to completion,
-    waits for the result, and returns it to synchronous code
-
-    args:
-        coroutine: an unawaited coroutine returned by an async function
-
-    returns:
-        the value produced by the async function
-    """
-
-    loop = asyncio.get_event_loop()
-    return loop.run_until_complete(coroutine)
-
-
 # TOOL 1: fetch_study_details
 @tool
-def fetch_study_details(nct_id: str) -> str:
+async def fetch_study_details(nct_id: str) -> str:
     """
     Fetch the complete, LIVE record for one specific clinical trial
     directly from ClinicalTrials.gov API.
@@ -119,16 +90,9 @@ def fetch_study_details(nct_id: str) -> str:
         f"Tool called: fetch_study_details | nct_id = {nct_id}"
     )
 
-    async def _fetch():
-
-        async with ClinicalTrialsClient() as client:
-
-            raw_study = await client.fetch_study(nct_id = nct_id)
-
-            return raw_study
-
     try:
-        raw_study = _run_async(_fetch())
+        async with ClinicalTrialsClient() as client:
+            raw_study = await client.fetch_study(nct_id = nct_id)
 
         if raw_study is None:
 
@@ -174,7 +138,7 @@ def fetch_study_details(nct_id: str) -> str:
 
 # TOOL 2: search_studies_by_condition
 @tool
-def search_studies_by_condition(
+async def search_studies_by_condition(
     condition: str,
     max_results: int = 10,
     status_filter: str = "COMPLETED"
@@ -213,19 +177,13 @@ def search_studies_by_condition(
         f"condition = {condition} | max_results = {max_results}"
     )
 
-    async def _search():
-
+    try:
         async with ClinicalTrialsClient() as client:
             raw_studies = await client.search_studies(
                 condition = condition,
                 status = [status_filter] if status_filter else None,
                 max_results = min(max_results, 50)
             )
-
-            return raw_studies
-
-    try:
-        raw_studies = _run_async(_search())
 
         if not raw_studies:
             return json.dumps({
@@ -270,7 +228,7 @@ def search_studies_by_condition(
 
 # TOOL 3: check_results_posted
 @tool
-def check_results_posted(nct_id: str) -> str:
+async def check_results_posted(nct_id: str) -> str:
     """
     Check if a specific clinical trial has posted results — RIGHT NOW.
 
@@ -299,13 +257,9 @@ def check_results_posted(nct_id: str) -> str:
         f"Tool called: check_results_posted | nct_id = {nct_id}"
     )
 
-    async def _check():
+    try:
         async with ClinicalTrialsClient() as client:
             raw_study = await client.fetch_study(nct_id=nct_id)
-            return raw_study
-
-    try:
-        raw_study = _run_async(_check())
 
         if raw_study is None:
             return json.dumps({
@@ -393,7 +347,7 @@ def check_results_posted(nct_id: str) -> str:
 
 # TOOL 4: get_study_amendments
 @tool
-def get_study_amendments(nct_id: str) -> str:
+async def get_study_amendments(nct_id: str) -> str:
     """
     Fetch the protocol amendment history for a specific clinical trial.
 
@@ -422,13 +376,9 @@ def get_study_amendments(nct_id: str) -> str:
         f"Tool called: get_study_amendments | nct_id = {nct_id}"
     )
 
-    async def _fetch():
+    try:
         async with ClinicalTrialsClient() as client:
             raw_study = await client.fetch_study(nct_id=nct_id)
-            return raw_study
-
-    try:
-        raw_study = _run_async(_fetch())
 
         if raw_study is None:
             return json.dumps({

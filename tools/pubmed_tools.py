@@ -25,7 +25,6 @@
 # these tools respect that - do not call PubMed in rapid loops
 
 import json
-import asyncio
 from langchain_core.tools import tool
 
 from ingestion.pubmed_client import PubMedClient
@@ -53,43 +52,9 @@ logger = setup_logging(__name__)
 
 _parser = DocumentParser()
 
-
-def _run_async(coroutine):
-    """
-    runs an async coroutine from synchronous code
-
-    - coroutine
-    calling an async function does NOT execute it immediately
-
-        data = store.search(...)          # coroutine object
-        data = await store.search(...)    # executes and returns result
-
-    - a coroutine is simply a suspended computation waiting to be
-    executed by python's asyncio event loop
-
-    this helper takes such a coroutine, runs it to completion,
-    waits for the result, and returns it to synchronous code
-
-    args:
-        coroutine: an unawaited coroutine returned by an async function
-
-    returns:
-        the value produced by the async function
-    """
-
-    # retrieve the current asyncio event loop
-    # the event loop is responsible for scheduling and executing
-    # asynchronous tasks such as database queries and network requests
-    loop = asyncio.get_event_loop()
-
-    # execute the coroutine until it completes, block the current thread
-    # while it runs, and return its result
-    return loop.run_until_complete(coroutine)
-
-
 # TOOL 1: fetch_papers_for_trial
 @tool
-def fetch_papers_for_trial(
+async def fetch_papers_for_trial(
     nct_id: str,
     max_papers: int = 10,
 ) -> str:
@@ -132,28 +97,17 @@ def fetch_papers_for_trial(
         f"nct_id = {nct_id} | max_papers = {max_papers}"
     )
 
-    async def _fetch():
-        # inner async function - contains all the async logic
-        # we define it here and run it with _run_async() below
-        # this pattern keeps async code cleanly separated from
-        # the synchronous tool interface that LangGraph expects
-
+    try:
         async with PubMedClient() as client:
 
-            papers = await client.fetch_papers_for_trial(
+            raw_papers = await client.fetch_papers_for_trial(
                 nct_id = nct_id,
                 max_results = max_papers
             )
-
-            return papers
-            # papers is a list of raw paper dictionaries
+            
+            # raw_papers is a list of raw paper dictionaries
             # each dict has: pmid, title, abstract, journal,
             # pub_date, authors, nct_ids_referenced
-
-    try:
-        raw_papers = _run_async(_fetch())
-        # run the async fetch synchronously
-        # raw_papers is a list of raw dicts from PubMed
 
         if not raw_papers:
             # PubMed has no papers referencing this trial
@@ -209,7 +163,7 @@ def fetch_papers_for_trial(
 
 # TOOL 2: search_pubmed_by_query
 @tool
-def search_pubmed_by_query(
+async def search_pubmed_by_query(
     query: str,
     max_papers: int = 5,
 ) -> str:
@@ -246,8 +200,7 @@ def search_pubmed_by_query(
         f"query = '{query[:60]}' | max_papers = {max_papers}"
     )
 
-    async def _search():
-        # inner async function for the PubMed API call
+    try:
         # two steps as always with PubMed:
         # step 1: esearch -> get paper IDs matching the query
         # step 2: efetch -> get full paper details for those IDs
@@ -271,25 +224,19 @@ def search_pubmed_by_query(
             )
 
             if not paper_ids:
-                return []
+                return json.dumps({
+                    "query": query,
+                    "papers": [],
+                    "count": 0,
+                    "message": (
+                        f"No papers found on PubMed for query: '{query}'. "
+                        "Try a broader search term or different keywords."
+                    ),
+                }, indent=2)
 
-            papers = await client._fetch_paper_details(
+            raw_papers = await client._fetch_paper_details(
                 paper_ids = paper_ids
             )
-
-            return papers
-
-    try:
-        raw_papers = _run_async(_search())
-
-        if not raw_papers:
-            return json.dumps({
-                "query":   query,
-                "papers":  [],
-                "count":   0,
-                "message": f"No papers found on PubMed for query: '{query}'. "
-                           "Try a broader search term or different keywords.",
-            }, indent = 2)
 
         parsed_papers = _parser.parse_papers(raw_papers = raw_papers)
 
@@ -330,7 +277,7 @@ def search_pubmed_by_query(
 
 # TOOL 3: compare_filing_vs_papers
 @tool
-def compare_filing_vs_papers(
+async def compare_filing_vs_papers(
     nct_id: str,
     filing_summary: str
 ) -> str:
@@ -368,16 +315,13 @@ def compare_filing_vs_papers(
         f"Tool called: compare_filing_vs_papers | nct_id = {nct_id}"
     )
 
-    async def _fetch():
+    try:
         async with PubMedClient() as client:
-            papers = await client.fetch_papers_for_trial(
+            raw_papers = await client.fetch_papers_for_trial(
                 nct_id = nct_id,
                 max_results = 15
             )
-            return papers
 
-    try:
-        raw_papers = _run_async(_fetch())
         parsed_papers = _parser.parse_papers(raw_papers = raw_papers or [])
 
         papers_list = []

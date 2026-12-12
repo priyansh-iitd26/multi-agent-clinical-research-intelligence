@@ -336,13 +336,12 @@ async def _execute_tool(tool_call: dict, available_tools: list) -> str:
         return f"Error: Tool '{tool_name}' not found in agent's toolset!"
 
     try:
-        result = tool_func.invoke(tool_args)
+        result = await tool_func.ainvoke(tool_args)
+        return str(result)
         # tool_func.invoke() calls the tool with the provided arguments
         # this is LangChain's standard way to call a tool -
         # it handles argument validation and error wrapping
         # returns a string (all our tools return JSON strings)
-
-        return str(result)
 
     except Exception as e:
         logger.error(f"Tool execution failed! | tool = {tool_name} | error = {e}")

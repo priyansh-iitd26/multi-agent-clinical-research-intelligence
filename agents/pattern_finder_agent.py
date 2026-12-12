@@ -203,7 +203,10 @@ async def _execute_tool(tool_call: dict, available_tools: list) -> str:
     tool_func = next((t for t in available_tools if t.name == tool_name), None)
     if tool_func is None:
         return f"Error: Tool '{tool_name}' not found."
+    
     try:
-        return str(tool_func.invoke(tool_args))
+        result = await tool_func.ainvoke(tool_args)
+        return str(result)
+    
     except Exception as e:
         return f"Error executing '{tool_name}': {str(e)}"
