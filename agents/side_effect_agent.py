@@ -162,15 +162,15 @@ Begin safety comparison now. Prioritise patient safety — when in doubt, flag i
         logger.info(f"{AGENT_NAME} | Completed! | signals_found = {len(signals_found)}")
 
         return {
-            "signals": state.get("signals", []) + signals_found,
-            "agents_activated": state.get("agents_activated", []) + [AGENT_NAME]
+            "signals": signals_found,
+            "agents_activated": [AGENT_NAME]
         }
 
     except Exception as e:
         logger.error(f"{AGENT_NAME} | Error! | {e}")
         return {
-            "error_log": state.get("error_log", []) + [f"{AGENT_NAME}: {str(e)}"],
-            "agents_activated": state.get("agents_activated", []) + [AGENT_NAME],
+            "error_log": [f"{AGENT_NAME}: {str(e)}"],
+            "agents_activated": [AGENT_NAME],
         }
 
 

@@ -243,22 +243,19 @@ studies with missing results. Generate signals for every violation you find.
         )
 
         # step 5 : returning updated state
-        current_signals = state.get("signals", [])
-        current_activated = state.get("agents_activated", [])
 
         return {
-            "signals": current_signals + signals_found,
-            "agents_activated": current_activated + [AGENT_NAME]
+            "signals": signals_found,
+            "agents_activated": [AGENT_NAME]
         }
 
     except Exception as e:
 
         logger.error(f"{AGENT_NAME} | Error occured! | {e}")
-        error_log = state.get("error_log", [])
 
         return {
-            "error_log": error_log + [f"{AGENT_NAME}: {str(e)}"],
-            "agents_activated": state.get("agents_activated", []) + [AGENT_NAME]
+            "error_log": [f"{AGENT_NAME}: {str(e)}"],
+            "agents_activated": [AGENT_NAME]
         }
 
 
