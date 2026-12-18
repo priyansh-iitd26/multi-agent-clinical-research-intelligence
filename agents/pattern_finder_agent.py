@@ -210,9 +210,13 @@ Begin pattern detection now. Think laterally — connect dots across studies.
         }
 
     except Exception as e:
-        logger.error(f"{AGENT_NAME} | Error! | {e}")
+    
+        logger.exception(f"{AGENT_NAME} | Investigation failed!")
+
         return {
+            "signals": signals_found,
             "error_log": [f"{AGENT_NAME}: {str(e)}"],
+            "agent_failures": [AGENT_NAME],
             "agents_activated": [AGENT_NAME]
         }
 

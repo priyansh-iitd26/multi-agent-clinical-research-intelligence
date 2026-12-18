@@ -215,10 +215,14 @@ Begin timeline investigation now. Focus on silent delays — no amendment filed.
         }
 
     except Exception as e:
-        logger.error(f"{AGENT_NAME} | Error! | {e}")
+        
+        logger.exception(f"{AGENT_NAME} | Investigation failed!")
+
         return {
+            "signals": signals_found,
             "error_log": [f"{AGENT_NAME}: {str(e)}"],
-            "agents_activated":[AGENT_NAME]
+            "agent_failures": [AGENT_NAME],
+            "agents_activated": [AGENT_NAME]
         }
 
 

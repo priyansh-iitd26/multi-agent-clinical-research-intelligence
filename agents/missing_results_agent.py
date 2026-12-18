@@ -263,11 +263,13 @@ studies with missing results. Generate signals for every violation you find.
         }
 
     except Exception as e:
-
-        logger.error(f"{AGENT_NAME} | Error occured! | {e}")
+    
+        logger.exception(f"{AGENT_NAME} | Investigation failed!")
 
         return {
+            "signals": signals_found,
             "error_log": [f"{AGENT_NAME}: {str(e)}"],
+            "agent_failures": [AGENT_NAME],
             "agents_activated": [AGENT_NAME]
         }
 

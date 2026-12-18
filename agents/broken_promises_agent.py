@@ -203,9 +203,15 @@ Investigate now. Focus on protocol amendments and primary outcome changes.
         }
 
     except Exception as e:
-        logger.error(f"{AGENT_NAME} | Error! | {e}")
+
+        logger.exception(f"{AGENT_NAME} | Investigation failed!")
+
         return {
+            "signals": signals_found,
+            # error_log stores the actual failure information
             "error_log": [f"{AGENT_NAME}: {str(e)}"],
+            # agent_failures identifies which agent(s) failed
+            "agent_failures": [AGENT_NAME],
             "agents_activated": [AGENT_NAME]
         }
 
