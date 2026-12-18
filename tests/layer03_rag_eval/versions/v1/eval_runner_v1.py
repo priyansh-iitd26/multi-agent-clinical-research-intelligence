@@ -129,12 +129,17 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
         "task": case["input"],
         "nct_ids": case.get("nct_ids", []),
         "max_studies": 10,
+
         "messages": [],
         "signals": [],
+
         "agents_activated": [],
+
         "target_agents": case.get("additional_metadata", {}).get("target_agents", []),
+
         "error_log": [],
         "agent_failures": [],
+        
         "final_brief": "",
         "run_complete": False,
         "run_id": str(uuid.uuid4()),
@@ -197,7 +202,7 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
                     "error": "None"
                 }
             )
-            
+
             retrieved_chunks.append(f"[{tool_name}] {result}")
             return result
 
