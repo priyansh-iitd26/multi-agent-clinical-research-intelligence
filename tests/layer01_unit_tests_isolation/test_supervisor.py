@@ -43,6 +43,7 @@ def base_state():
         "messages": [],
         "signals": [],
         "agents_activated": [],
+        "agent_failures": [],
         "error_log": [],
         "final_brief": "",
         "run_complete": False,
@@ -68,6 +69,7 @@ async def test_supervisor_route(base_state):
     assert result["agents_activated"] == []
     assert result["signals"] == []
     assert result["error_log"] == []
+    assert result["agent_failures"] == []
 
 @pytest.mark.asyncio
 async def test_supervisor_compile_no_signals(base_state):
@@ -76,15 +78,17 @@ async def test_supervisor_compile_no_signals(base_state):
     """
 
     # ensuring that signals is empty list
-    base_state["signals"] == []
+    base_state["signals"] = []
     base_state["agents_activated"] = ["missing_results_agent"]
 
     result = await supervisor_compile(base_state)
 
     assert "EXECUTIVE SUMMARY" in result["final_brief"]
     assert "No significant research integrity signals were detected" in result["final_brief"]
+    assert result["execution_status"] == "completed_no_signals"
+    assert "agents_activated" not in result
     assert result["run_complete"] is True
-    assert result["agents_activated"] == ["missing_results_agent"]
+    assert base_state["agents_activated"] == ["missing_results_agent"]
 
 @pytest.mark.asyncio
 async def test_supervisor_compile_signals(base_state, mock_llm):
@@ -122,11 +126,15 @@ async def test_supervisor_compile_signals(base_state, mock_llm):
     mock_llm.ainvoke.assert_called_once()
 
     # verifying state updates
-    assert result["final_brief"] == "Mocked Final Intelligence Brief!"
+    assert result["final_brief"].startswith("Mocked Final Intelligence Brief!")
+    assert "PIPELINE HEALTH" in result["final_brief"]
+    assert result["execution_status"] == "completed_with_signals"
     assert result["run_complete"] is True
     assert result["total_signals"] == 2
-    assert result["signals_requiring_review"] == 1 # only the 0.4 confidence one
-    assert result["agents_activated"] == ["missing_results_agent", "broken_promises_agent"]
+    assert result["signals_requiring_review"] == 1
+    assert "agents_activated" not in result
+    assert base_state["agents_activated"] == ["missing_results_agent", "broken_promises_agent"]
+    
 
 @pytest.mark.asyncio
 async def test_supervisor_compile_llm_failure_fallback(base_state, mock_llm):
@@ -157,3 +165,67 @@ async def test_supervisor_compile_llm_failure_fallback(base_state, mock_llm):
     assert "NCT999" in result["final_brief"]
     assert "generated without LLM assistance" in result["final_brief"]
     assert result["run_complete"] is True
+    assert result["execution_status"] == "completed_with_signals"
+    assert any("LLM brief compilation failed" in error for error in result["error_log"])
+
+@pytest.mark.asyncio
+async def test_supervisor_compile_inconclusive(base_state):
+    """
+    partial failure test
+    """
+    
+    base_state["signals"] = []
+
+    base_state["agents_activated"] = [
+        "missing_results_agent",
+        "broken_promises_agent"
+    ]
+
+    base_state["agent_failures"] = [
+        "missing_results_agent"
+    ]
+
+    base_state["error_log"] = [
+        "missing_results_agent: API timeout"
+    ]
+
+    result = await supervisor_compile(base_state)
+
+    assert result["execution_status"] == "inconclusive"
+
+    assert result["run_complete"] is True
+
+    assert "incomplete" in result["final_brief"].lower()
+
+    assert "API timeout" in result["final_brief"]
+
+@pytest.mark.asyncio
+async def test_supervisor_compile_all_agents_failed(base_state):
+    """
+    tests the all-failed case
+    """
+
+    base_state["signals"] = []
+
+    base_state["agents_activated"] = [
+        "missing_results_agent",
+        "broken_promises_agent"
+    ]
+
+    base_state["agent_failures"] = [
+        "missing_results_agent",
+        "broken_promises_agent"
+    ]
+
+    base_state["error_log"] = [
+        "missing_results_agent: API timeout",
+        "broken_promises_agent: Database error"
+    ]
+
+    result = await supervisor_compile(base_state)
+
+    assert result["execution_status"] == "failed"
+
+    assert "could not be completed" in (
+        result["final_brief"].lower()
+    )
