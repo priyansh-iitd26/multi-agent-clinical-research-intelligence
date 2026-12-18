@@ -29,6 +29,7 @@ from tools.search_tools import (
     get_low_credibility_sponsors
 )
 from tools.clinical_tools import fetch_study_details, search_studies_by_condition
+from tools.tool_execution import execute_agent_tool
 
 from config.settings import settings
 from config.logging_config import setup_logging
@@ -202,17 +203,4 @@ def _parse_signals(response_text: str, agent_name: str) -> list[SignalOutput]:
 
 async def _execute_tool(tool_call: dict, available_tools: list) -> str:
 
-    tool_name = tool_call.get("name", "")
-    tool_args = tool_call.get("args", {})
-
-    tool_func = next((t for t in available_tools if t.name == tool_name), None)
-
-    if tool_func is None:
-        raise ValueError(f"Tool not found: {tool_name}")
-    
-    try:
-        result = await tool_func.ainvoke(tool_args)
-        return str(result)
-    
-    except Exception as e:
-        return f"Error executing '{tool_name}': {str(e)}"
+    return await execute_agent_tool(tool_call, available_tools)

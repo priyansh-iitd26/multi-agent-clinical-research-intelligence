@@ -36,6 +36,8 @@ from tools.search_tools import (
     update_sponsor_profile,
 )
 from tools.clinical_tools import check_results_posted, fetch_study_details
+from tools.tool_execution import execute_agent_tool
+
 from config.settings import settings
 from config.logging_config import setup_logging
 
@@ -310,36 +312,5 @@ def _parse_signals(response_text: str, agent_name: str) -> list[SignalOutput]:
 
 
 async def _execute_tool(tool_call: dict, available_tools: list) -> str:
-    """
-    finds and executes the tool that gpt-4o requested
 
-    LangGraph agents emit tool_calls in their responses - these
-    contain the tool name and arguments gpt-4o wants to use
-    this function looks up the right tool by name and calls it
-    """
-
-    tool_name = tool_call.get("name", "")
-    tool_args = tool_call.get("args", {})
-
-    tool_func = next(
-        (t for t in available_tools if t.name == tool_name),
-        None
-    )
-
-    # searching through available_tools to find the one with matching name
-    # t.name is the tool's registered name from the @tool decorator
-
-    if tool_func is None:
-        raise ValueError(f"Tool not found: {tool_name}")
-
-    try:
-        result = await tool_func.ainvoke(tool_args)
-        return str(result)
-        # tool_func.invoke() calls the tool with the provided arguments
-        # this is LangChain's standard way to call a tool -
-        # it handles argument validation and error wrapping
-        # returns a string (all our tools return JSON strings)
-
-    except Exception as e:
-        logger.error(f"Tool execution failed! | tool = {tool_name} | error = {e}")
-        return f"Error executing tool '{tool_name}': {str(e)}"
+    return await execute_agent_tool(tool_call, available_tools)
