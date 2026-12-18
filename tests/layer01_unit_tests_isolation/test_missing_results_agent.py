@@ -8,6 +8,7 @@ from unittest.mock import patch, MagicMock, AsyncMock
 
 from graph.state import GraphState, SignalOutput
 from agents.missing_results_agent import missing_results_node
+from tools.tool_execution import ToolExecutionError
 
 @pytest.fixture
 def mock_llm():
@@ -163,17 +164,40 @@ async def test_missing_results_tool_failure_recovery(base_state, mock_llm, mock_
     tests that tool errors don't crash missing_results_agent
     """
 
-    res1 = MagicMock(content="Checking...", tool_calls=[{"name": "check_results_posted", "args": {"nct_id": "NCT1" }}])
-    res2 = MagicMock(content="NO_SIGNALS_FOUND", tool_calls=[])
+    res1 = MagicMock(
+        content="Checking results...",
+        tool_calls=[
+            {
+                "name": "check_results_posted",
+                "args": {
+                    "nct_id": "NCT1"
+                }
+            }
+        ]
+    )
 
-    mock_llm.ainvoke.side_effect = [res1, res2]
+    mock_llm.ainvoke.return_value = res1
 
     with patch("agents.missing_results_agent._execute_tool", new_callable=AsyncMock) as mock_execute:
-        mock_execute.return_value = "Error: API Connection Timeout"
+
+        mock_execute.side_effect = ToolExecutionError(
+            "ClinicalTrials.gov API timeout"
+        )
+
         result = await missing_results_node(base_state)
 
-    assert len(result["signals"]) == 0
-    assert "missing_results_agent" in result["agents_activated"]
+    assert result["agent_failures"] == [
+        "missing_results_agent"
+    ]
+
+    assert result["signals"] == []
+
+    assert "ClinicalTrials.gov API timeout" in (
+        result["error_log"][0]
+    )
+
+    # An incomplete investigation must not be saved as no_signal.
+    mock_episodic_store.save_episode.assert_not_awaited()
 
 @pytest.mark.asyncio
 async def test_missing_results_all_tools_invoked(base_state, mock_llm, mock_procedural_store, mock_episodic_store):
