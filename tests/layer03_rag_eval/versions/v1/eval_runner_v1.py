@@ -134,6 +134,7 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
         "agents_activated": [],
         "target_agents": case.get("additional_metadata", {}).get("target_agents", []),
         "error_log": [],
+        "agent_failures": [],
         "final_brief": "",
         "run_complete": False,
         "run_id": str(uuid.uuid4()),
@@ -163,16 +164,40 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
             tool_args = tool_call.get("args", {})
 
             # execute the original tool
-            result = await _orig(tool_call, available_tools)
+            try:
+                result = await _orig(tool_call, available_tools)
 
+            except Exception as e:
+
+                # record the failed tool before re-raising
+                # the original agent must still receive the exception
+                recorded_tools.append(
+                    {
+                        "name": tool_name,
+                        "input_parameters": tool_args,
+                        "output": None,
+                        "status": "failed",
+                        "error": str(e)
+                    }
+                )
+
+                retrieved_chunks.append(
+                    f"[{tool_name}] TOOL FAILED: {str(e)}"
+                )
+
+                raise
+
+            # successful tool execution
             recorded_tools.append(
                 {
                     "name": tool_name,
                     "input_parameters": tool_args,
-                    "output": result
+                    "output": result,
+                    "status": "success",
+                    "error": "None"
                 }
             )
-
+            
             retrieved_chunks.append(f"[{tool_name}] {result}")
             return result
 
