@@ -242,3 +242,39 @@ async def test_missing_results_all_tools_invoked(base_state, mock_llm, mock_proc
     assert called_tool_names == [
         tool["name"] for tool in tool_sequence
     ]
+
+@pytest.mark.asyncio
+async def test_missing_results_iteration_limit_failure(base_state, mock_llm, mock_procedural_store, mock_episodic_store):
+    """
+    verifies that the agent cannot silently finish when it exhausts its iteration limit.
+    """
+
+    tool_call = {
+        "name": "check_results_posted",
+        "args": {
+            "nct_id": "NCT1"
+        }
+    }
+
+    # the LLM requests another tool on every iteration
+    mock_llm.ainvoke.return_value = MagicMock(
+        content="Still investigating...",
+        tool_calls=[tool_call]
+    )
+
+    with patch("agents.missing_results_agent._execute_tool", new_callable=AsyncMock) as mock_execute:
+
+        mock_execute.return_value = '{"success": true}'
+
+        result = await missing_results_node(base_state)
+
+    # all ten iterations should have been executed
+    assert mock_llm.ainvoke.call_count == 10
+
+    assert result["agent_failures"] == [
+        "missing_results_agent"
+    ]
+
+    assert "maximum" in result["error_log"][0].lower()
+
+    mock_episodic_store.save_episode.assert_not_awaited()
