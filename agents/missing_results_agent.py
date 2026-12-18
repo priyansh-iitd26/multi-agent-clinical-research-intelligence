@@ -102,6 +102,8 @@ async def missing_results_node(state: GraphState) -> dict:
 
     logger.info(f"{AGENT_NAME} | Starting analysis!")
 
+    signals_found: list[SignalOutput] = []
+
     try:
         # step 1 : loading reasoning procedures for this agent
         # this includes both default rules AND any rules learned
@@ -178,46 +180,44 @@ studies with missing results. Generate signals for every violation you find.
         # LangGraph will extend this list as the agent calls tools
         # and receives tool results - building up the full conversation
 
-        signals_found = []
-        # accumulates all signals this agent generates during this run
-
         max_iterations = 10
-        # safety cap to prevent infinite loops if the agent keeps
-        # calling tools without reaching a conclusion
-        # 10 iterations is more than enough for thorough analysis
+        completed = False
 
         for iteration in range(max_iterations):
-            # the agent reasoning loop - each iteration is one LLM call
-            # the agent reads the conversation, decides what to do,
-            # either calls a tool or writes its final answer
-
             response = await _llm.ainvoke(messages)
-    
-            # response.content => text the agent wrote
-            # response.tool_calls => tools the agent wants to call
-
             messages.append(response)
-            # adding the agent's response to the conversation history
-            # this is how LangGraph maintains conversation context -
-            # every message is appended so the agent always sees
-            # the full history of what has been said and done
 
             if not response.tool_calls:
-                # agent wrote a final answer without calling any more tools
-                # this means it has finished its analysis
-                # parse the response for signal JSON blocks
+
+                final_text = str(response.content or "").strip()
+
+                if not final_text:
+                    raise RuntimeError(
+                        f"{AGENT_NAME} returned an empty final response."
+                    )
+                
+                signals_found = _parse_signals(final_text, AGENT_NAME)
+
+                # no valid signals found
+                if(not signals_found and "NO_SIGNALS_FOUND" not in final_text):
+                    raise RuntimeError(
+                        f"{AGENT_NAME} returned neither a valid signal "
+                        "nor the explicit NO_SIGNALS_FOUND marker. "
+                        "The investigation cannot be considered complete."
+                    )
+
                 logger.info(
-                    f"{AGENT_NAME} | Analysis completed! | iteration = {iteration+1}"
+                    f"{AGENT_NAME} | Analysis completed! | "
+                    f"iteration = {iteration + 1}"
                 )
-                signals_found = _parse_signals(str(response.content), AGENT_NAME)
+
+                completed = True
                 break
 
-            # executing tool calls
+            # executing requested tools
             for tool_call in response.tool_calls:
+
                 tool_result = await _execute_tool(tool_call, AGENT_TOOLS)
-                # running the tool the agent requested and get the result
-                # _execute_tool() finds the right tool function by name
-                # and calls it with the arguments gpt-4o specified
 
                 messages.append(
                     ToolMessage(
@@ -226,7 +226,17 @@ studies with missing results. Generate signals for every violation you find.
                     )
                 )
 
-        # step 4 : save to episodic store
+        # if the LLM keeps requesting tools until the limit is reached,
+        # the investigation has not successfully completed
+
+        if not completed:
+            raise RuntimeError(
+                f"{AGENT_NAME} reached its maximum of "
+                f"{max_iterations} iterations without producing "
+                "a final response."
+            )
+        
+        # step : save to episodic store
         episode_content = (
             f"Task: {task}. "
             f"Found {len(signals_found)} missing results signals. "
@@ -245,7 +255,7 @@ studies with missing results. Generate signals for every violation you find.
             f"{AGENT_NAME} | Completed! | signals_found = {len(signals_found)}"
         )
 
-        # step 5 : returning updated state
+        # step : returning updated state
 
         return {
             "signals": signals_found,

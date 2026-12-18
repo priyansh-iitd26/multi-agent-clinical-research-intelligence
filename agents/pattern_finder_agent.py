@@ -78,6 +78,8 @@ async def pattern_finder_node(state: GraphState) -> dict:
 
     logger.info(f"{AGENT_NAME} | Starting analysis!")
 
+    signals_found: list[SignalOutput] = []
+
     try:
         procedures = await _procedural.get_procedures(AGENT_NAME)
         procedures_text = "\n".join(f"- {r}" for r in procedures)
@@ -138,26 +140,61 @@ Begin pattern detection now. Think laterally — connect dots across studies.
             HumanMessage(content = human_message)
         ]
 
-        signals_found  = []
-        max_iterations = 12
+        max_iterations = 10
+        completed = False
 
         for iteration in range(max_iterations):
             response = await _llm.ainvoke(messages)
             messages.append(response)
 
             if not response.tool_calls:
-                logger.info(f"{AGENT_NAME} | Analysis completed! | iteration = {iteration+1}")
-                signals_found = _parse_signals(str(response.content), AGENT_NAME)
+
+                final_text = str(response.content or "").strip()
+
+                if not final_text:
+                    raise RuntimeError(
+                        f"{AGENT_NAME} returned an empty final response."
+                    )
+                
+                signals_found = _parse_signals(final_text, AGENT_NAME)
+
+                # no valid signals found
+                if(not signals_found and "NO_SIGNALS_FOUND" not in final_text):
+                    raise RuntimeError(
+                        f"{AGENT_NAME} returned neither a valid signal "
+                        "nor the explicit NO_SIGNALS_FOUND marker. "
+                        "The investigation cannot be considered complete."
+                    )
+
+                logger.info(
+                    f"{AGENT_NAME} | Analysis completed! | "
+                    f"iteration = {iteration + 1}"
+                )
+
+                completed = True
                 break
 
+            # executing requested tools
             for tool_call in response.tool_calls:
+
                 tool_result = await _execute_tool(tool_call, AGENT_TOOLS)
+
                 messages.append(
                     ToolMessage(
                         content=str(tool_result),
                         tool_call_id=tool_call["id"]
                     )
                 )
+
+        # if the LLM keeps requesting tools until the limit is reached,
+        # the investigation has not successfully completed
+
+        if not completed:
+            raise RuntimeError(
+                f"{AGENT_NAME} reached its maximum of "
+                f"{max_iterations} iterations without producing "
+                "a final response."
+            )
 
         await _episodic.save_episode(
             agent_name = AGENT_NAME,
