@@ -1,5 +1,34 @@
 # shared tool execution helper
 
+# execution flow:
+
+# Agent requests a tool
+#         |
+#         v
+# _execute_tool()
+#         |
+#         v
+# execute_agent_tool()
+#         |
+#         v
+# tool_func.ainvoke()
+#         |
+#         v
+# Inspect returned result
+#         |
+#         +----------------------+
+#         |                      |
+#    Successful result       Tool failure
+#         |                      |
+#         v                      v
+# Return result             Raise ToolExecutionError
+#         |                      |
+#         v                      v
+# LLM receives result       Agent node catches exception
+#                                |
+#                                v
+#                          error_log updated
+
 import json
 from collections.abc import Mapping
 from typing import Any
