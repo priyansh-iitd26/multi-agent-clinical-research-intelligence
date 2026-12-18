@@ -84,16 +84,21 @@ async def initialize_procedural_memory():
     finally:
         await store.close()
 
-def infer_hitl_routing(signals: list[dict[str, Any]]) -> str:
+def infer_hitl_routing(signals: list[dict[str, Any]], execution_status: str) -> str:
     """
     determine the expected HITL routing decision based on confidence of generated signals
+    only when the investigation has completed successfully
     it does not actually save signals to the database; just infers the decision
     """
 
-    if not signals:
-        return "None"
+    if execution_status == "completed_no_signals":
+        return "none"
+
+    if execution_status != "completed_with_signals":
+        return "not_evaluated"
 
     for signal in signals:
+
         agent = signal.get("agent", "unknown")
         confidence = float(signal.get("confidence", 0.0))
         threshold = CONFIDENCE_THRESHOLDS.get(agent, 0.65)
@@ -102,6 +107,7 @@ def infer_hitl_routing(signals: list[dict[str, Any]]) -> str:
             return "sent_to_review"
 
     return "saved_directly"
+
 
 async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
     """
