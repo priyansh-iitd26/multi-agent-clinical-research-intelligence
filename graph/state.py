@@ -32,7 +32,8 @@ class GraphState(TypedDict):
     signals: Annotated[list[SignalOutput], _merge_lists]
     agents_activated: Annotated[list[str], _merge_lists]
     target_agents: NotRequired[list[str]]
-    error_log: Annotated[list, _merge_lists]
+    error_log: Annotated[list[str], _merge_lists]
+    agent_failures: Annotated[list[str], _merge_lists]
 
     final_brief: str
     run_complete: bool

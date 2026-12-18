@@ -98,9 +98,11 @@ async def supervisor_route(state: GraphState) -> dict:
         # False => run is in progress
         # supervisor_compile sets this to True when done
 
-        "error_log": []
+        "error_log": [],
         # empty error log at start - agents write errors here
         # if something goes wrong during their run
+
+        "agent_failures": []
     }
 
 
