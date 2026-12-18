@@ -106,6 +106,46 @@ CREATE TABLE IF NOT EXISTS procedures (
 CREATE INDEX IF NOT EXISTS procedures_agent_idx
   ON procedures(agent_name);
 
+-- clean duplicate default rules
+
+WITH ranked_defaults AS (
+
+    SELECT
+        procedure_id,
+
+        ROW_NUMBER() OVER (
+            PARTITION BY agent_name, rule_text
+            ORDER BY
+                created_at ASC,
+                procedure_id ASC
+        ) AS row_num
+
+    FROM procedures
+
+    WHERE rule_type = 'default'
+      AND source = 'default'
+)
+
+DELETE FROM procedures AS p
+
+USING ranked_defaults AS r
+
+WHERE p.procedure_id = r.procedure_id
+  AND r.row_num > 1;
+
+-- create the new index
+
+CREATE UNIQUE INDEX IF NOT EXISTS
+    procedures_default_rule_unique_idx
+
+ON procedures (
+    agent_name,
+    rule_text
+)
+
+WHERE rule_type = 'default'
+  AND source = 'default';
+
 ### The Five Tables — Plain Language Explanation
 
 ---
