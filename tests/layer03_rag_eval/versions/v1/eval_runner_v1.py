@@ -139,7 +139,7 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
 
         "error_log": [],
         "agent_failures": [],
-        
+
         "final_brief": "",
         "run_complete": False,
         "run_id": str(uuid.uuid4()),
@@ -224,11 +224,33 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
     signals = final_state.get("signals", [])
     final_brief = final_state.get("final_brief", "")
 
-    actual_output = (
-        f"{final_brief}\n\nRAW SIGNALS: {json.dumps(signals, default=str)}"
-        if signals
-        else f"NO_SIGNALS_FOUND\n\n{final_brief}"
+    execution_status = final_state.get(
+        "execution_status",
+        "failed"
     )
+
+    if execution_status == "completed_with_signals":
+
+        actual_output = (
+            f"{final_brief}\n\n"
+            f"RAW SIGNALS: "
+            f"{json.dumps(signals, default=str)}"
+        )
+
+    elif execution_status == "completed_no_signals":
+
+        actual_output = (
+            f"NO_SIGNALS_FOUND\n\n{final_brief}"
+        )
+
+    else:
+
+        actual_output = (
+            f"INVESTIGATION_{execution_status.upper()}\n\n"
+            f"PARTIAL SIGNALS: "
+            f"{json.dumps(signals, default=str)}\n\n"
+            f"{final_brief}"
+        )
 
     return {
         **case,
@@ -237,7 +259,9 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
         "tools_called": recorded_tools,
         "actual_signals": signals,
         "agents_activated": final_state.get("agents_activated", []),
-        "actual_hitl_routing": infer_hitl_routing(signals),
+        "agent_failures": final_state.get("agent_failures", []),
+        "execution_status": execution_status,
+        "actual_hitl_routing": infer_hitl_routing(signals, execution_status),
         "error_log": final_state.get("error_log", [])
     }
 
