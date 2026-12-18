@@ -2,7 +2,7 @@
 
 # 1. recieves the analysis task and parameters
 # 2. invokes the compiled LangGraph `graph` with the task
-# 3. the `graph` runs all 6 specialist agents in parallel
+# 3. the `graph` runs the 6 specialist agents
 # 4. signals are processed through HITL
 # 5. supervisor compiles the final brief
 # 6. returns the complete analysis to the caller
@@ -69,6 +69,7 @@ async def run_analysis(
             "messages": [],
             "signals": [],
             "agents_activated": [],
+            "agent_failures": [],
             "final_brief": "",
             "run_complete": False,
             "run_id": run_id,
@@ -125,6 +126,8 @@ async def run_analysis(
             total_signals = len(signals),
             signals_requiring_review = num_signals_requiring_review,
             agents_activated = result.get("agents_activated", []),
+            execution_status=result.get("execution_status", "failed"),
+            agent_failures=result.get("agent_failures", []),
             duration_seconds = duration
         )
 

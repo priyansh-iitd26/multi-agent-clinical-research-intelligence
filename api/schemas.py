@@ -121,6 +121,8 @@ class AnalysisResponse(BaseModel):
     total_signals: int
     signals_requiring_review: int
     agents_activated: list[str]
+    execution_status: str
+    agent_failures: list[str] = Field(default_factory=list)
     duration_seconds: float
 
 class ReviewQueueItem(BaseModel):
