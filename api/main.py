@@ -7,7 +7,6 @@
 # 4. adds CORS middleware for browser access
 # 5. defines the health check endpoint
 
-import asyncio
 from contextlib import asynccontextmanager
 # asynccontextmanager is used to manage resources cleanly using the async with block
 # asynccontextmanager turns an async generator function into
@@ -40,11 +39,11 @@ async def lifespan(app: FastAPI):
     manages application startup and shutdown
 
     STARTUP (before yield):
-    - initialises default agent procedures in Cloud SQL
-    - logs that the API is ready
+    - initialises default agent procedural rules
+    - refuse to start if required initialization fails
 
     SHUTDOWN (after yield):
-    - closes all database connection pools cleanly
+    - closes all database connection pools (HITL and procedural memory) cleanly
     """
 
     # startup
@@ -52,40 +51,58 @@ async def lifespan(app: FastAPI):
     logger.info("FastAPI starting up...")
     logger.info("*" * 60)
 
+    procedural_store = get_procedural_store()
+
     try:
         # initializing default procedures for all agents
         # this inserts default reasoning rules if they do not exist yet
         # safe to call on every startup - uses ON CONFLICT DO NOTHING
-        procedural_store = get_procedural_store()
         await procedural_store.initialize_defaults()
         logger.info("Default agent procedures initialized!")
 
     except Exception as e:
-        # log but do not crash - API should start even if this fails
-        # agents will still work - just without default procedures
-        logger.error(f"Failed to initialize default agent procedures! | error = {e}")
+        logger.exception(
+            f"Failed to initialize default agent procedures! | error = {e}"
+            f"FastAPI startup will be aborted"    
+        )
+
+        try:
+            await procedural_store.close()
+
+        except Exception:
+            logger.exception("Failed to close ProceduralStore after startup failure!")
+            raise
 
     logger.info("FastAPI ready! | version = 0.1.0")
     logger.info("*" * 60)
 
-    yield
-
     # everything above runs at startup
+    try:
+        yield
+
     # everything below runs at shutdown
 
     # shutdown
-    logger.info("FastAPI shutting down...")
+    finally:
+        logger.info("FastAPI shutting down...")
 
-    try:
-        # closing the HITL connection pool
-        hitl = get_hitl()
-        await hitl.close()
-        logger.info("HITL pool closed!")
+        try:
+            # closing the HITL connection pool
+            hitl = get_hitl()
+            await hitl.close()
+            logger.info("HITL pool closed!")
 
-    except Exception as e:
-        logger.error(f"Error closing HITL! | error = {e}")
+        except Exception as e:
+            logger.exception(f"Error closing HITL connection pool! | error = {e}")
 
-    logger.info("FastAPI shutdown completed!")
+        try:
+            await procedural_store.close()
+            logger.info("ProceduralStore pool closed!")
+
+        except Exception as e:
+            logger.exception("Error closing ProceduralStore connection pool! | error = {e}")
+
+        logger.info("FastAPI shutdown completed!")
 
 
 # creating the FastAPI app
