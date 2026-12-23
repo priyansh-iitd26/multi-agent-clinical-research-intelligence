@@ -337,6 +337,63 @@ Be transparent about incomplete investigation results.
             "error_log": [compile_error]
         }
 
+def _format_signals_for_llm(signals: list[SignalOutput]) -> str:
+    """
+    convert generated signals into structured, readable text
+    before passing them to the supervisor LLM
+
+    includes the agent, signal type, NCT ID, confidence,
+    summary, and supporting evidence
+    """
+
+    if not signals:
+        return "No signals generated."
+
+    lines = []
+
+    for i, signal in enumerate(signals, start=1):
+
+        lines.append(f"SIGNAL {i}:")
+
+        lines.append(
+            f"Agent: {signal.get('agent', 'unknown')}"
+        )
+
+        lines.append(
+            f"Signal Type: {signal.get('signal_type', 'unknown')}"
+        )
+
+        lines.append(
+            f"NCT ID: {signal.get('nct_id', 'N/A')}"
+        )
+
+        lines.append(
+            f"Confidence: {float(signal.get('confidence', 0.0)):.2f}"
+        )
+
+        lines.append(
+            f"Summary: {signal.get('summary', '')}"
+        )
+
+        # include evidence supporting the signal
+        evidence = signal.get("evidence", [])
+
+        if evidence:
+
+            lines.append("Evidence:")
+
+            if isinstance(evidence, list):
+                for item in evidence:
+                    lines.append(f"- {item}")
+            else:
+                lines.append(f"- {evidence}")
+
+        else:
+            lines.append("Evidence: Not provided.")
+
+        lines.append("")
+
+    return "\n".join(lines)
 
 def _pipeline_health_section(
     agents_activated: list,

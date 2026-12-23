@@ -109,20 +109,50 @@ async def test_missing_results_comprehensive_tool_loop(base_state, mock_llm, moc
     """
     
     # iteration 1: check results
-    res1 = MagicMock(content="Checking results...", tool_calls=[{"name": "check_results_posted", "args": {"nct_id":
-"NCT00000000"}}])
+    res1 = MagicMock(
+        content="Checking results...",
+        tool_calls=[{
+            "id": "call_check_results_1",
+            "name": "check_results_posted", 
+            "args": {"nct_id": "NCT00000000"},
+            "type": "tool_call"
+        }]
+    )
     
     # iteration 2: check sponsor
-    res2 = MagicMock(content="Checking sponsor...", tool_calls=[{"name": "get_sponsor_profile", "args":
-{"sponsor_name": "Bad Pharma"}}])
+    res2 = MagicMock(
+        content="Checking sponsor...",
+        tool_calls=[{
+            "id": "call_sponsor_profile_1",
+            "name": "get_sponsor_profile", 
+            "args": {"sponsor_name": "Bad Pharma"},
+            "type": "tool_call"
+        }]
+    )
     
     # iteration 3: update sponsor
-    res3 = MagicMock(content="Updating sponsor profile...", tool_calls=[{"name": "update_sponsor_profile", "args":
-{"sponsor_name": "Bad Pharma", "results_posted": False}}])
+    res3 = MagicMock(
+        content="Updating sponsor profile...",
+        tool_calls=[{
+            "id": "call_update_sponsor_1",
+            "name": "update_sponsor_profile",
+            "args": {
+                "sponsor_name": "Bad Pharma",
+                "results_posted": False
+            },
+            "type": "tool_call"
+        }]
+    )
     
     # iteration 4: final signal generated
-    sig = {"nct_id": "NCT00000000", "signal_type": "missing_results", "summary": "Missing results", "evidence": [],
-"confidence": 0.8}
+    sig = {
+        "nct_id": "NCT00000000",
+        "signal_type": "missing_results",
+        "summary": "Missing results",
+        "evidence": [],
+        "confidence": 0.8
+    }
+
     res4 = MagicMock(content=f"Final: {json.dumps(sig)}", tool_calls=[])
 
     # successive invocations return different responses
@@ -217,6 +247,10 @@ async def test_missing_results_all_tools_invoked(base_state, mock_llm, mock_proc
         {"name": "save_episode", "args": {"agent_name": "missing_results_agent", "content": "Found violation"}}
     ]
 
+    for i, tool_call in enumerate(tool_sequence, start=1):
+        tool_call["id"] = f"call_tool_{i}"
+        tool_call["type"] = "tool_call"
+
     # mock LLM to request tools one by one
     responses = []
 
@@ -250,10 +284,12 @@ async def test_missing_results_iteration_limit_failure(base_state, mock_llm, moc
     """
 
     tool_call = {
+        "id": "call_check_results_1",
         "name": "check_results_posted",
         "args": {
             "nct_id": "NCT1"
-        }
+        },
+        "type": "tool_call"
     }
 
     # the LLM requests another tool on every iteration

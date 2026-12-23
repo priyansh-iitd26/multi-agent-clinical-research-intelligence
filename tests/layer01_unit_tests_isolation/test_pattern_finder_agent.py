@@ -9,6 +9,7 @@ from unittest.mock import patch, MagicMock, AsyncMock
 
 from graph.state import GraphState, SignalOutput
 from agents.pattern_finder_agent import pattern_finder_node
+from tools.tool_execution import ToolExecutionError
 
 @pytest.fixture
 def mock_llm():
@@ -102,6 +103,10 @@ async def test_pattern_finder_all_tools_integration(base_state, mock_llm, mock_p
         {"name": "get_sponsor_profile", "args": {"sponsor_name": "Global Pharma"}}
     ]
 
+    for i, call in enumerate(tool_calls, start=1):
+        call["id"] = f"call_pattern_tool_{i}"
+        call["type"] = "tool_call"
+
     responses = []
     for call in tool_calls:
         responses.append(MagicMock(content=f"Requesting {call['name']}...", tool_calls=[call]))
@@ -118,7 +123,7 @@ async def test_pattern_finder_all_tools_integration(base_state, mock_llm, mock_p
         result = await pattern_finder_node(base_state)
 
     # verifying every tool call in the sequence
-    assert mock_execute.call_count == len(tool_calls)
+    assert mock_execute.await_count == len(tool_calls)
     
     # verifying the specific order and names of tool calls
     called_tool_names = [call[0][0]["name"] for call in mock_execute.call_args_list]
@@ -151,18 +156,49 @@ async def test_pattern_finder_tool_failure(base_state, mock_llm, mock_procedural
     tests that pattern_finder_agent doesn't crash when a tool (like PubMed) returns an error
     """
     
-    res1 = MagicMock(content="Searching PubMed...", tool_calls=[{"name": "search_pubmed_by_query", "args":
-{"query": "test"}}])
-    res2 = MagicMock(content="NO_SIGNALS_FOUND", tool_calls=[])
-    mock_llm.ainvoke.side_effect = [res1, res2]
+    response1 = MagicMock(
+        content="Searching PubMed...",
+        tool_calls=[{
+            "id": "call_pubmed_1",
+            "name": "search_pubmed_by_query",
+            "args": {
+                "query": "test"
+            },
+            "type": "tool_call"
+        }]
+    )
 
-    with patch("agents.pattern_finder_agent._execute_tool", new_callable=AsyncMock) as mock_execute:
-        mock_execute.return_value = "Error: PubMed API Timeout"
+    mock_llm.ainvoke.return_value = response1
+
+    with patch(
+        "agents.pattern_finder_agent._execute_tool",
+        new_callable=AsyncMock
+    ) as mock_execute:
+
+        mock_execute.side_effect = ToolExecutionError(
+            "PubMed API Timeout"
+        )
 
         result = await pattern_finder_node(base_state)
 
-    assert len(result["signals"]) == 0
-    assert "pattern_finder_agent" in result["agents_activated"]
+    # tool was attempted
+    mock_execute.assert_awaited_once()
+
+    # LLM must not continue after the tool failure
+    assert mock_llm.ainvoke.await_count == 1
+
+    # no signals should be generated
+    assert result["signals"] == []
+
+    # failure should be recorded
+    assert result["agent_failures"] == [
+        "pattern_finder_agent"
+    ]
+
+    assert "PubMed API Timeout" in result["error_log"][0]
+
+    # do not save an incomplete investigation as no_signal
+    mock_episodic_store.save_episode.assert_not_awaited()
 
 @pytest.mark.asyncio
 async def test_pattern_finder_critical_error(base_state, mock_llm, mock_procedural_store, mock_episodic_store):

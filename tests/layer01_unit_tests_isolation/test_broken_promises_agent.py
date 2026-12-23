@@ -15,6 +15,7 @@ from unittest.mock import patch, AsyncMock, MagicMock
 
 from graph.state import GraphState, SignalOutput
 from agents.broken_promises_agent import broken_promises_node
+from tools.tool_execution import ToolExecutionError
 
 @pytest.fixture
 def mock_llm():
@@ -118,8 +119,10 @@ async def test_broken_promises_tool_use_loop(base_state, mock_llm, mock_procedur
     response1 = MagicMock()
     response1.content = "I need to check amendments."
     response1.tool_calls = [{
+        "id": "call_get_study_amendments_1",
         "name": "get_study_amendments",
-        "args": {"nct_id": "NCT01234567"}
+        "args": {"nct_id": "NCT01234567"},
+        "type": "tool_call"
     }]
 
     # iteration 2: LLM sees amendment data and generates a signal
@@ -143,13 +146,25 @@ async def test_broken_promises_tool_use_loop(base_state, mock_llm, mock_procedur
 
         result = await broken_promises_node(base_state)
 
-    # verifying tool was called
-    mock_execute.assert_called_once()
+    # verifying tool execution
+    mock_execute.assert_awaited_once()
+    called_tool = mock_execute.call_args.args[0]
+    assert called_tool["name"] == "get_study_amendments"
+    assert called_tool["args"]["nct_id"] == "NCT01234567"
+
     # verifying loop ran twice
-    assert mock_llm.ainvoke.call_count == 2
+    assert mock_llm.ainvoke.await_count == 2
+
     # verifying signal was captured
+    assert result["signals"] is not None
     assert len(result["signals"]) == 1
+    assert result["signals"][0]["nct_id"] == "NCT01234567"
+    assert result["signals"][0]["signal_type"] == "broken_promise"
     assert result["signals"][0]["confidence"] == 0.9
+
+    # verify successful completion
+    assert result["agents_activated"] == ["broken_promises_agent"]
+    assert "agent_failures" not in result
 
 @pytest.mark.asyncio
 async def test_broken_promises_error_handling(base_state, mock_llm, mock_procedural_store, mock_episodic_store):
@@ -196,45 +211,67 @@ async def test_broken_promises_tool_execution_failure(base_state, mock_llm, mock
     response1 = MagicMock()
     response1.content = "I need to check amendments."
     response1.tool_calls = [{
+        "id": "call_get_amendments_1",
         "name": "get_study_amendments",
-        "args": {"nct_id": "NCT01234567"}
+        "args": {"nct_id": "NCT01234567"},
+        "type": "tool_call"
     }]
 
-    # iteration 2: LLM sees the error and decides it's inconclusive
-    response2 = MagicMock()
-    response2.content = "NO_SIGNALS_FOUND"
-    response2.tool_calls = []
-
-    mock_llm.ainvoke.side_effect = [response1, response2]
+    mock_llm.ainvoke.return_value = response1
 
     # mocking the tool execution to fail
     with patch("agents.broken_promises_agent._execute_tool", new_callable=AsyncMock) as mock_execute:
-        mock_execute.return_value = "Error: API rate limit exceeded!"
+        mock_execute.side_effect = ToolExecutionError("API rate limit exceeded!")
 
         result = await broken_promises_node(base_state)
 
-    # verifying tool was called and failed
-    mock_execute.assert_called_once()
-    # verifying loop continued and eventually finished
-    assert mock_llm.ainvoke.call_count == 2
+    # verifying tool was attempted
+    mock_execute.assert_awaited_once()
+
+    # the agent must stop after the tool failure
+    assert mock_llm.ainvoke.await_count == 1
+
     # verifying no signals were generated
     assert len(result["signals"]) == 0
+
+    # the agent must explicitly report its failure
+    assert result["agent_failures"] == ["broken_promises_agent"]
+    assert "API rate limit exceeded!" in result["error_log"][0]
+
+    # an incomplete investigation must not be saved as no_signal
+    mock_episodic_store.save_episode.assert_not_awaited()
+
+    # the agent should still be recorded as activated.
+    assert result["agents_activated"] == ["broken_promises_agent"]
 
 @pytest.mark.asyncio
 async def test_broken_promises_updates_sponsor_profile(base_state, mock_llm, mock_procedural_store, mock_episodic_store):
     """
-    tests that broken_promises_agent calls update_sponsor_profile when fraud is detected
+    tests that broken_promises_agent calls update_sponsor_profile
+    when outcome switching is detected.
     """
 
-    # iteration 1: LLM detects fraud and decides to update sponsor profile FIRST
+    # iteration 1: LLM detects fraud and requests a sponsor update
     response1 = MagicMock()
-    response1.content = "I detected outcome switching fraud. I need to update the sponsor profile."
+
+    response1.content = (
+        "I detected outcome switching fraud. "
+        "I need to update the sponsor profile."
+    )
+
     response1.tool_calls = [{
+        "id": "call_update_sponsor_1",
         "name": "update_sponsor_profile",
-        "args": {"nct_id": "NCT01234567", "note": "Outcome switching detected"}
+        "args": {
+            "sponsor_name": "Test Sponsor",
+            "results_posted": False,
+            "had_broken_promise": True,
+            "delay_days": 0
+        },
+        "type": "tool_call"
     }]
 
-    # iteration 2: LLM receives tool success and outputs the final JSON signal
+    # iteration 2: LLM produces the final signal
     signal_json = {
         "nct_id": "NCT01234567",
         "signal_type": "broken_promise",
@@ -242,23 +279,60 @@ async def test_broken_promises_updates_sponsor_profile(base_state, mock_llm, moc
         "evidence": ["Evidence A"],
         "confidence": 0.95
     }
-    
+
     response2 = MagicMock()
-    # provide the JSON in the final iteration so the agent's parser catches it
-    response2.content = f"Analysis complete. Here is the official signal: {json.dumps(signal_json)}"
+
+    response2.content = (
+        "Analysis complete. Here is the official signal: "
+        f"{json.dumps(signal_json)}"
+    )
+
     response2.tool_calls = []
 
-    mock_llm.ainvoke.side_effect = [response1, response2]
+    mock_llm.ainvoke.side_effect = [
+        response1,
+        response2
+    ]
 
+    # mock successful tool execution
     with patch("agents.broken_promises_agent._execute_tool", new_callable=AsyncMock) as mock_execute:
-        mock_execute.return_value = "Sponsor profile updated successfully."
+
+        mock_execute.return_value = (
+            "Sponsor profile updated successfully."
+        )
 
         result = await broken_promises_node(base_state)
 
-    # verifying update_sponsor_profile was actually called
-    called_tool_names = [call.args[0]["name"] for call in mock_execute.call_args_list]
-    assert "update_sponsor_profile" in called_tool_names
+    # verify that the sponsor update tool was requested
+    mock_execute.assert_awaited_once()
+
+    called_tool = mock_execute.call_args.args[0]
+
+    assert called_tool["name"] == "update_sponsor_profile"
+
+    assert called_tool["args"]["sponsor_name"] == "Test Sponsor"
+
+    assert called_tool["args"]["had_broken_promise"] is True
+
+    # verify that the LLM completed the two-step interaction
+    assert mock_llm.ainvoke.await_count == 2
+
+    # verify that the signal was generated
     assert len(result["signals"]) == 1
+
+    assert result["signals"][0]["signal_type"] == "broken_promise"
+
+    assert result["signals"][0]["confidence"] == 0.95
+
+    # this investigation should complete successfully
+    assert "agent_failures" not in result
+
+    assert result["agents_activated"] == [
+        "broken_promises_agent"
+    ]
+
+    # verify that the episode was saved as a successful finding
+    mock_episodic_store.save_episode.assert_awaited_once()
 
 @pytest.mark.asyncio
 async def test_broken_promises_tool_search_studies_by_meaning(base_state, mock_llm, mock_procedural_store, mock_episodic_store):

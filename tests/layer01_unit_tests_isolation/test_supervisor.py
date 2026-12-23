@@ -84,6 +84,7 @@ async def test_supervisor_compile_no_signals(base_state):
     result = await supervisor_compile(base_state)
 
     assert "EXECUTIVE SUMMARY" in result["final_brief"]
+    assert "PIPELINE HEALTH" in result["final_brief"]
     assert "No significant research integrity signals were detected" in result["final_brief"]
     assert result["execution_status"] == "completed_no_signals"
     assert "agents_activated" not in result
@@ -123,7 +124,7 @@ async def test_supervisor_compile_signals(base_state, mock_llm):
     result = await supervisor_compile(base_state)
 
     # verifying if the LLM was called
-    mock_llm.ainvoke.assert_called_once()
+    mock_llm.ainvoke.assert_awaited_once()
 
     # verifying state updates
     assert result["final_brief"].startswith("Mocked Final Intelligence Brief!")
@@ -167,6 +168,11 @@ async def test_supervisor_compile_llm_failure_fallback(base_state, mock_llm):
     assert result["run_complete"] is True
     assert result["execution_status"] == "completed_with_signals"
     assert any("LLM brief compilation failed" in error for error in result["error_log"])
+    assert "PIPELINE HEALTH" in result["final_brief"]
+    assert any(
+        "LLM brief compilation failed" in error
+        for error in result["error_log"]
+    )
 
 @pytest.mark.asyncio
 async def test_supervisor_compile_inconclusive(base_state):
@@ -229,3 +235,63 @@ async def test_supervisor_compile_all_agents_failed(base_state):
     assert "could not be completed" in (
         result["final_brief"].lower()
     )
+
+@pytest.mark.asyncio
+async def test_supervisor_compile_partial_failure_with_signals(base_state, mock_llm):
+    """
+    tests that the supervisor preserves generated signals
+    while reporting partial investigation failures
+    """
+
+    base_state["signals"] = [
+        {
+            "agent": "missing_results_agent",
+            "signal_type": "missing_results",
+            "nct_id": "NCT01234567",
+            "summary": "Trial completed without posting results.",
+            "evidence": ["Completion date: 2020-01"],
+            "confidence": 0.9
+        }
+    ]
+
+    base_state["agents_activated"] = [
+        "missing_results_agent",
+        "broken_promises_agent"
+    ]
+
+    base_state["agent_failures"] = [
+        "broken_promises_agent"
+    ]
+
+    base_state["error_log"] = [
+        "broken_promises_agent: API timeout"
+    ]
+
+    result = await supervisor_compile(base_state)
+
+    # the overall investigation is incomplete
+    assert result["execution_status"] == "inconclusive"
+
+    # the successfully generated signal must be preserved
+    assert result["total_signals"] == 1
+
+    assert result["signals_requiring_review"] == 0
+
+    # LLM should still compile the available signal
+    mock_llm.ainvoke.assert_awaited_once()
+
+    assert result["final_brief"].startswith(
+        "Mocked Final Intelligence Brief!"
+    )
+
+    # pipeline health must transparently report the failure
+    assert "PIPELINE HEALTH" in result["final_brief"]
+
+    assert "broken_promises_agent" in result["final_brief"]
+
+    assert "API timeout" in result["final_brief"]
+
+    assert result["run_complete"] is True
+
+    # do not return the append-reducer field again
+    assert "agents_activated" not in result

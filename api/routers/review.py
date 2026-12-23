@@ -14,7 +14,7 @@ router = APIRouter()
 @router.get(
     "/review/queue",
     response_model=ReviewQueueResponse,
-    summary="Get all pending human review queue items"
+    summary="Get all pending human review queue items",
     description="Returns all signals waiting for human analyst review, "
                 "ordered by confidence ascending (most uncertain first).",
     tags=["Human Review"]
