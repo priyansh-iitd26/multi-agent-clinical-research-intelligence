@@ -139,7 +139,10 @@ class SemanticStore:
                     credibility_score,
                     total_studies,
                     results_posted,
-                    results_missing,
+                    GREATEST(
+                        COALESCE(total_studies, 0) - COALESCE(results_posted, 0),
+                        0
+                    ) AS results_missing,
                     broken_promises,
                     avg_delay_days,
                     last_updated
@@ -234,22 +237,29 @@ class SemanticStore:
                     credibility_score,
                     total_studies,
                     results_posted,
-                    results_missing,
                     broken_promises,
                     avg_delay_days,
                     last_updated
                 )
-                VALUES ($1, 0.5, 1, $2, $3, $4, $5, NOW())
+                VALUES ($1, 0.5, 1, $2, $3, $4, NOW())
+
                 ON CONFLICT (sponsor) DO UPDATE SET
-                    total_studies   = sponsor_profiles.total_studies + 1,
-                    results_posted  = sponsor_profiles.results_posted + $2,
-                    results_missing = sponsor_profiles.results_missing + $3,
-                    broken_promises = sponsor_profiles.broken_promises + $4,
-                    avg_delay_days  = (
+                    total_studies = sponsor_profiles.total_studies + 1,
+
+                    results_posted = (
+                        sponsor_profiles.results_posted + $2
+                    ),
+
+                    broken_promises = (
+                        sponsor_profiles.broken_promises + $3
+                    ),
+
+                    avg_delay_days = (
                         (sponsor_profiles.avg_delay_days *
-                         sponsor_profiles.total_studies) + $5
+                        sponsor_profiles.total_studies) + $4
                     ) / (sponsor_profiles.total_studies + 1),
-                    last_updated    = NOW()
+
+                    last_updated = NOW()
                 """,
                 # INSERT section (new sponsor - first time we see them):
                 # credibility_score starts at 0.5 - neutral, no data yet
@@ -281,7 +291,6 @@ class SemanticStore:
 
                 sponsor,
                 int(results_posted),
-                int(not results_posted),
                 int(had_broken_promise),
                 float(delay_days)
             )
@@ -375,7 +384,10 @@ class SemanticStore:
                     credibility_score,
                     total_studies,
                     results_posted,
-                    results_missing,
+                    GREATEST(
+                        COALESCE(total_studies, 0) - COALESCE(results_posted, 0),
+                        0
+                    ) AS results_missing,
                     broken_promises,
                     avg_delay_days,
                     last_updated
@@ -436,7 +448,10 @@ class SemanticStore:
                     credibility_score,
                     total_studies,
                     results_posted,
-                    results_missing,
+                    GREATEST(
+                        COALESCE(total_studies, 0) - COALESCE(results_posted, 0),
+                        0
+                    ) AS results_missing,
                     broken_promises,
                     avg_delay_days,
                     last_updated
