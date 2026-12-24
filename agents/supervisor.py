@@ -26,16 +26,12 @@ from graph.state import GraphState, SignalOutput
 
 from config.settings import settings
 from config.logging_config import setup_logging
+from config.llm_factory import get_agent_llm
 
 logger = setup_logging(__name__)
 
 # llm instance
-llm = ChatGroq(
-    model = settings.groq_chat_model,
-    api_key = settings.groq_api_key,
-    temperature = 0
-)
-
+llm = get_agent_llm(tier="heavy", temperature=0)
 
 # function 1: supervisor_route
 

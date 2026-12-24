@@ -35,6 +35,7 @@ from tools.clinical_tools import (
     get_study_amendments
 )
 from tools.tool_execution import execute_agent_tool
+from config.llm_factory import get_agent_llm
 from tools.sponsor_tools import update_sponsor_delay_profile
 
 from config.settings import settings
@@ -62,12 +63,7 @@ AGENT_TOOLS = [
 _procedural = ProceduralStore()
 _episodic = EpisodicStore()
 
-_llm = ChatGroq(
-    model = settings.groq_chat_model,
-    api_key = settings.groq_api_key,
-    temperature = 0,
-).bind_tools(AGENT_TOOLS)
-
+_llm = get_agent_llm(tier="fast", temperature=0, tools=AGENT_TOOLS)
 
 async def timeline_node(state: GraphState) -> dict:
     """

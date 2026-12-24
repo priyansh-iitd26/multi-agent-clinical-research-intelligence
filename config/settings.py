@@ -28,9 +28,24 @@ class Settings(BaseSettings):
         extra = "ignore",
     )
 
-    groq_chat_model: str = Field(
+    groq_heavy_model: str = Field(
         default="openai/gpt-oss-120b",
-        description="Groq Chat Model for Agent Reasoning"
+        description="heavy reasoning model"
+    )
+
+    groq_medium_model: str = Field(
+        default="qwen/qwen3.8-27b",
+        description="medium reasoning model"
+    )
+
+    groq_fast_model: str = Field(
+        default="openai/gpt-oss-20b",
+        description="quick model"
+    )
+
+    ollama_local_fallback_model: str = Field(
+        default="qwen3:4b",
+        description="local qwen fallback model when all Groq daily limits are hit"
     )
 
     groq_api_key : str = Field(

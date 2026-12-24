@@ -33,6 +33,7 @@ from tools.pubmed_tools import fetch_papers_for_trial, compare_filing_vs_papers
 from tools.tool_execution import execute_agent_tool
 
 from config.settings import settings
+from config.llm_factory import get_agent_llm
 from config.logging_config import setup_logging
 
 logger = setup_logging(__name__)
@@ -56,12 +57,7 @@ AGENT_TOOLS = [
 _procedural = ProceduralStore()
 _episodic = EpisodicStore()
 
-_llm = ChatGroq(
-    model = settings.groq_chat_model,
-    api_key = settings.groq_api_key,
-    temperature = 0.1
-).bind_tools(AGENT_TOOLS)
-
+_llm = get_agent_llm(tier="medium", temperature=0.1, tools=AGENT_TOOLS)
 
 async def side_effect_node(state: GraphState) -> dict:
     """

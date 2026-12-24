@@ -38,6 +38,7 @@ from tools.sponsor_tools import update_sponsor_results_profile
 from tools.tool_execution import execute_agent_tool
 
 from config.settings import settings
+from config.llm_factory import get_agent_llm
 from config.logging_config import setup_logging
 
 logger = setup_logging(__name__)
@@ -71,13 +72,7 @@ _procedural = ProceduralStore()
 _episodic   = EpisodicStore()
 # saves and searches this agent's past sessions
 
-
-
-_llm = ChatGroq(
-    model = settings.groq_chat_model,
-    api_key = settings.groq_api_key,
-    temperature = 0
-).bind_tools(AGENT_TOOLS)
+_llm = get_agent_llm(tier="medium", temperature=0, tools=AGENT_TOOLS)
 # .bind_tools() attaches our tool list to the chat model
 # now when gpt-4o reasons and decides it needs to search the database,
 # it can emit a "tool_call" in its response
@@ -85,7 +80,6 @@ _llm = ChatGroq(
 # and feeds the result back to the agent automatically
 # without .bind_tools(), the agent has no way to access data -
 # it would only reason from what is in its system prompt
-
 
 async def missing_results_node(state: GraphState) -> dict:
     """
