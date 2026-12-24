@@ -178,12 +178,9 @@ async def search_studies_by_meaning(
         # default = str handles any non-serialisable values (like datetime)
         # by converting them to strings automatically
 
-    except Exception as e:
-        logger.error(f"search_studies_by_meaning failed! | error = {e}")
-        return json.dumps({"error": str(e), "results": []})
-        # return an error dict as a string - never crash a tool call
-        # the agent reads this, understands something went wrong,
-        # and can decide to retry or move on
+    except Exception:
+        logger.exception("search_studies_by_meaning failed")
+        raise
 
 
 # TOOL 2: search_past_episodes
