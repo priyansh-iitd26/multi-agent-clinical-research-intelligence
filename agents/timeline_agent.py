@@ -258,4 +258,16 @@ def _parse_signals(response_text: str, agent_name: str) -> list[SignalOutput]:
 
 async def _execute_tool(tool_call: dict, available_tools: list) -> str:
 
+    # the agent identity should come from the application
+    # not from LLM-generated tool arguments
+    
+    if tool_call.get("name") in ["search_past_episodes", "save_episode"]:
+        tool_call = {
+            **tool_call,
+            "args": {
+                **tool_call.get("args", {}),
+                "agent_name": AGENT_NAME
+            }
+        }
+
     return await execute_agent_tool(tool_call, available_tools)
