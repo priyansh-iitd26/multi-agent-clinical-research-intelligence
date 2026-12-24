@@ -27,8 +27,7 @@ from tools.search_tools import (
     search_studies_by_meaning,
     search_past_episodes,
     save_episode,
-    get_sponsor_profile,
-    update_sponsor_profile
+    get_sponsor_profile
 )
 from tools.clinical_tools import (
     fetch_study_details,
@@ -36,6 +35,7 @@ from tools.clinical_tools import (
     get_study_amendments
 )
 from tools.tool_execution import execute_agent_tool
+from tools.sponsor_tools import update_sponsor_delay_profile
 
 from config.settings import settings
 from config.logging_config import setup_logging
@@ -50,7 +50,7 @@ AGENT_TOOLS = [
     search_past_episodes,
     save_episode,
     get_sponsor_profile,
-    update_sponsor_profile,
+    update_sponsor_delay_profile,
     fetch_study_details,
     check_results_posted,
     get_study_amendments
@@ -105,7 +105,9 @@ YOUR WORKFLOW:
    - EXCEPTION: COVID-19 exception - delays between March 2020 and December 2022 
                 often had legitimate COVID-related causes - ignore these
 6. Check sponsor profile — is this a pattern for this sponsor?
-7. Update sponsor profile with delay information
+7. Record delay information using update_sponsor_delay_profile with the NCT ID
+   and a positive delay_days value supported by the study record. This updates only
+   the delay metric, never results compliance.
 
 SILENCE THRESHOLD:
 Only flag delays greater than 180 days (6 months) past completion date

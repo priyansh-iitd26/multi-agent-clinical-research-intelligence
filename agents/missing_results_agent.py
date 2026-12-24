@@ -27,15 +27,14 @@ from langchain_core.tools import tool
 from graph.state import GraphState, SignalOutput
 from memory.procedural_store import ProceduralStore
 from memory.episodic_store import EpisodicStore
-from memory.semantic_store import SemanticStore
 from tools.search_tools import (
     search_studies_by_meaning,
     search_past_episodes,
     save_episode,
     get_sponsor_profile,
-    update_sponsor_profile,
 )
 from tools.clinical_tools import check_results_posted, fetch_study_details
+from tools.sponsor_tools import update_sponsor_results_profile
 from tools.tool_execution import execute_agent_tool
 
 from config.settings import settings
@@ -55,9 +54,9 @@ AGENT_TOOLS = [
     search_past_episodes,
     save_episode,
     get_sponsor_profile,
-    update_sponsor_profile,
     check_results_posted,
-    fetch_study_details
+    fetch_study_details,
+    update_sponsor_results_profile,
 ]
 # each agent gets only the tools it actually needs
 # giving an agent too many tools confuses gpt-4o - it spends
@@ -72,8 +71,6 @@ _procedural = ProceduralStore()
 _episodic   = EpisodicStore()
 # saves and searches this agent's past sessions
 
-_semantic   = SemanticStore()
-# reads and updates sponsor credibility profiles
 
 
 _llm = ChatGroq(
@@ -130,7 +127,10 @@ YOUR WORKFLOW:
 3. For each suspicious study, verify the current status with a live API call
 4. Check the sponsor's track record using get_sponsor_profile
 5. Generate a signal with confidence score based on evidence strength
-6. Update the sponsor profile with your findings
+6. For each study you assess, call update_sponsor_results_profile with its NCT ID.
+   The tool fetches the current official record and only records eligible
+   completed-study results outcomes after the 12-month reporting window.
+   Do not pass or guess a results_posted boolean.
 7. Save this session as an episode before finishing
 
 CONFIDENCE SCORING GUIDE:

@@ -41,7 +41,7 @@ from memory.episodic_store import EpisodicStore
 # agents search episodes at the START of every run to get context
 # from what they found in previous sessions
 
-from memory.semantic_store import SemanticStore
+from memory.semantic_store import get_semantic_store
 # SemanticStore gives agents access to sponsor profiles
 # the Track Record agent uses this most heavily - checking
 # credibility scores before generating signals
@@ -73,7 +73,7 @@ logger = setup_logging(__name__)
 
 _vector_store   = VectorStore()
 _episodic_store = EpisodicStore()
-_semantic_store = SemanticStore()
+_semantic_store = get_semantic_store()
 
 # shared local embedding model
 _embedder = Embedder()
@@ -362,63 +362,7 @@ async def get_sponsor_profile(sponsor_name: str) -> str:
         return json.dumps({"error": str(e), "found": False})
 
 
-# TOOL 5: update_sponsor_profile
-@tool
-async def update_sponsor_profile(
-    sponsor_name:       str,
-    results_posted:     bool = False,
-    had_broken_promise: bool = False,
-    delay_days:         int  = 0,
-) -> str:
-    """
-    Update a sponsor's profile with findings from the current study.
-
-    Call this tool AFTER you have analysed a study and determined:
-    - Whether the sponsor posted results (True/False)
-    - Whether outcome switching was detected (True/False)
-    - How many days late the study was (0 if on time)
-
-    This update accumulates in the sponsor's profile permanently.
-    Future agent sessions will see the updated credibility score.
-
-    Args:
-        sponsor_name:       The exact sponsor name from the study.
-        results_posted:     True if sponsor posted results, False if not.
-        had_broken_promise: True if outcome switching was detected.
-        delay_days:         How many days past completion date. 0 if on time.
-
-    Returns:
-        JSON string confirming the update was applied.
-    """
-
-    logger.info(
-        f"Tool called: update_sponsor_profile | "
-        f"sponsor = {sponsor_name} | "
-        f"results_posted = {results_posted} | "
-        f"broken_promise = {had_broken_promise} | "
-        f"delay_days = {delay_days}"
-    )
-
-    try:
-        await _semantic_store.update_sponsor_knowledge(
-            sponsor = sponsor_name,
-            results_posted = results_posted,
-            had_broken_promise = had_broken_promise,
-            delay_days = delay_days
-        )
-
-        return json.dumps({
-            "success":      True,
-            "sponsor":      sponsor_name,
-            "message":      "Sponsor profile updated successfully.",
-            "results_posted":     results_posted,
-            "had_broken_promise": had_broken_promise,
-            "delay_days":         delay_days,
-        }, indent = 2)
-
-    except Exception as e:
-        logger.error(f"update_sponsor_profile failed! | error={e}")
-        return json.dumps({"success": False, "error": str(e)})
+# Sponsor metric updates live in tools/sponsor_tools.py.
 
 
 # TOOL 6: get_low_credibility_sponsors
@@ -617,7 +561,7 @@ async def search_papers_by_meaning(
 # for example :
 #   missing_results_agent -> gets search_studies_by_meaning,
 #                           get_sponsor_profile, search_past_episodes,
-#                           save_episode, update_sponsor_profile
+#                           save_episode
 #   side_effect_agent     -> gets search_papers_by_meaning,
 #                           search_studies_by_meaning, search_past_episodes,
 #                           save_episode
@@ -632,7 +576,6 @@ ALL_SEARCH_TOOLS = [
     search_past_episodes,
     save_episode,
     get_sponsor_profile,
-    update_sponsor_profile,
     get_low_credibility_sponsors,
     search_study_chunks_by_nct_id,
     search_papers_by_meaning
@@ -648,5 +591,4 @@ ALL_SEARCH_TOOLS = [
 #       search_past_episodes,
 #       save_episode,
 #       get_sponsor_profile,
-#       update_sponsor_profile,
-#   ]
+#   #   ]

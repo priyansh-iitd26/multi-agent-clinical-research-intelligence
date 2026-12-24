@@ -26,11 +26,11 @@ from tools.search_tools import (
     search_studies_by_meaning,
     search_past_episodes,
     save_episode,
-    get_sponsor_profile,
-    update_sponsor_profile
+    get_sponsor_profile
 )
 from tools.clinical_tools import fetch_study_details, get_study_amendments
 from tools.tool_execution import execute_agent_tool
+from tools.sponsor_tools import record_broken_promise_for_study
 
 from config.settings import settings
 from config.logging_config import setup_logging
@@ -45,7 +45,6 @@ AGENT_TOOLS = [
     search_past_episodes,
     save_episode,
     get_sponsor_profile,
-    update_sponsor_profile,
     fetch_study_details,
     get_study_amendments
     # get_study_amendments is unique to this agent -
@@ -188,6 +187,29 @@ Investigate now. Focus on protocol amendments and primary outcome changes.
                 f"{max_iterations} iterations without producing "
                 "a final response."
             )
+
+        # Only completed, parsed broken-promise signals affect this metric.
+        # The NCT ID is resolved against ClinicalTrials.gov to obtain the sponsor.
+        for signal in signals_found:
+            nct_id = str(signal.get("nct_id", "")).strip()
+            if not nct_id or not nct_id.startswith("NCT"):
+                logger.warning(
+                    "%s | Skipping broken-promise metric: invalid NCT ID %r",
+                    AGENT_NAME, nct_id
+                )
+                continue
+            try:
+                metric_result = await record_broken_promise_for_study(nct_id)
+                logger.info(
+                    "%s | Sponsor metric result | nct_id=%s | result=%s",
+                    AGENT_NAME, nct_id, metric_result
+                )
+            except Exception:
+                # Keep the detected signal, but make the metric-write failure visible.
+                logger.exception(
+                    "%s | Could not record broken-promise metric | nct_id=%s",
+                    AGENT_NAME, nct_id
+                )
 
         await _episodic.save_episode(
             agent_name = AGENT_NAME,

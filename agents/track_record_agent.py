@@ -25,7 +25,6 @@ from tools.search_tools import (
     search_past_episodes,
     save_episode,
     get_sponsor_profile,
-    update_sponsor_profile,
     get_low_credibility_sponsors
 )
 from tools.clinical_tools import fetch_study_details, search_studies_by_condition
@@ -44,7 +43,6 @@ AGENT_TOOLS = [
     search_past_episodes,
     save_episode,
     get_sponsor_profile,
-    update_sponsor_profile,
     get_low_credibility_sponsors,
     # get_low_credibility_sponsors is the key tool here -
     # it returns all sponsors below the credibility threshold,
@@ -98,7 +96,8 @@ YOUR WORKFLOW:
 3. For each concerning sponsor, get their full profile with get_sponsor_profile
 4. Analyse the pattern of behaviour - is it systemic or isolated?
 5. Generate LOW_CREDIBILITY signals for sponsors with confirmed patterns
-6. Update sponsor profiles based on any new information found
+6. Keep this investigation read-only. Do not update sponsor metrics;
+   only agents with a dedicated, verified metric workflow may do that.
 
 CONFIDENCE SCORING:
 - 0.9+ : Credibility < 0.4, 10+ studies, consistent pattern

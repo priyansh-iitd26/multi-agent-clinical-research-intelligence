@@ -372,3 +372,26 @@ ClinicalTrials.gov
 ```
 
 Every table serves a specific purpose. Remove any one of them and a layer of the system breaks. Together they form the complete data model for a production multi-agent intelligence system.
+
+Update:
+-- MOSAIC sponsor metrics: per-study ledger for idempotent metric updates.
+-- This migration does not alter sponsor_profiles or add results_missing.
+
+CREATE TABLE IF NOT EXISTS public.sponsor_study_metrics (
+    nct_id TEXT PRIMARY KEY,
+    sponsor TEXT NOT NULL,
+    results_outcome TEXT NULL
+        CHECK (results_outcome IS NULL OR results_outcome IN ('posted', 'missing')),
+    delay_days INTEGER NULL
+        CHECK (delay_days IS NULL OR delay_days >= 0),
+    broken_promise BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS sponsor_study_metrics_sponsor_idx
+    ON public.sponsor_study_metrics (sponsor);
+
+CREATE INDEX IF NOT EXISTS sponsor_study_metrics_results_outcome_idx
+    ON public.sponsor_study_metrics (results_outcome)
+    WHERE results_outcome IS NOT NULL;
