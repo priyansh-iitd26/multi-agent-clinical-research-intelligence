@@ -224,10 +224,13 @@ async def run_graph_with_trace(case: dict[str, Any]) -> dict[str, Any]:
     signals = final_state.get("signals", [])
     final_brief = final_state.get("final_brief", "")
 
-    execution_status = final_state.get(
-        "execution_status",
-        "failed"
-    )
+    execution_status = final_state.get("execution_status", "failed")
+
+    if execution_status is None:
+        raise RuntimeError(
+            "execution_status missing from final graph state. "
+            f"Available keys: {list(final_state.keys())}"
+        )
 
     if execution_status == "completed_with_signals":
 

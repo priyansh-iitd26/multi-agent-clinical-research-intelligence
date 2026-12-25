@@ -39,3 +39,7 @@ class GraphState(TypedDict):
     run_complete: bool
 
     run_id: str
+
+    execution_status: NotRequired[str]
+    total_signals: NotRequired[int]
+    signals_requiring_review: NotRequired[int]
