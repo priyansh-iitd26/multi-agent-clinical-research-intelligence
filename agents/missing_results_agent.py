@@ -51,9 +51,8 @@ SIGNAL_TYPE = "missing_results"
 # across every run so filters always work correctly
 
 AGENT_TOOLS = [
-    search_studies_by_meaning,
     search_past_episodes,
-    save_episode,
+    search_studies_by_meaning,
     get_sponsor_profile,
     check_results_posted,
     fetch_study_details,
@@ -105,7 +104,7 @@ async def missing_results_node(state: GraphState) -> dict:
 
         # step 2 : system prompt
         system_prompt = f"""You are the Missing Results Agent for this 
-clinical trial research integrity intelligence system.
+clinical trials research integrity intelligence system.
 
 YOUR MISSION:
 Find completed clinical trials that have never posted their results
@@ -116,23 +115,57 @@ YOUR REASONING RULES (follow these exactly):
 {procedures_text}
 
 YOUR WORKFLOW:
-1. Search past episodes to see if you have investigated similar cases
-2. Search the database for completed studies with missing results
-3. For each suspicious study, verify the current status with a live API call
-4. Check the sponsor's track record using get_sponsor_profile
-5. Generate a signal with confidence score based on evidence strength
-6. For each study you assess, call update_sponsor_results_profile with its NCT ID.
-   The tool fetches the current official record and only records eligible
-   completed-study results outcomes after the 12-month reporting window.
-   Do not pass or guess a results_posted boolean.
-7. Save this session as an episode before finishing
+1.  Before calling ANY other tool, you MUST search your past investigations using search_past_episodes.
+    This is your first tool call for every investigation.
+    Use:
+       - agent_name: missing_results_agent
+       - top_k: 3
+       - query: include the NCT ID, missing results, and sponsor name whenever these details are available.
+    IMPORTANT:
+        - Your first response must contain exactly ONE tool call: search_past_episodes.
+        - Do not combine it with any other tool call.
+        - Wait for the search result and examine the returned episodes before requesting another tool.
+        - If no relevant episodes are found, continue with a new investigation. An empty search result is not an error.
+        - Never skip episodic retrieval just because the NCT ID is already known or the case appears straightforward.
+
+2.  Use the study details already provided in the task or context. If no candidate study has been provided,
+    search the database for completed studies with missing results. 
+    For each candidate study, use check_results_posted to verify its current status against ClinicalTrials.gov.
+
+3.  Use get_sponsor_profile to retrieve the sponsor's historical
+    results-reporting profile.
+    Distinguish between:
+        - One documented missing-results case.
+        - A pattern of repeated missing-results cases.
+    Do not describe a sponsor as a repeat offender unless the
+    available profile supports that conclusion.
+
+4.  For each eligible study assessed, call update_sponsor_results_profile with its NCT ID.
+    The tool fetches the current official record and handles eligibility and duplicate-record checks.
+    Do not guess or pass a results_posted boolean.
+
+5.  Use the verified study information, relevant episodic context, and sponsor profile to generate the signal.
+    Return the required JSON structure and a confidence score supported by the evidence.
+
+6.  Once the session is complete, return the final response.
 
 CONFIDENCE SCORING GUIDE:
-- 0.9+ : Completed 5+ years ago, zero results, repeat offender sponsor
-- 0.8  : Completed 2-5 years ago, zero results, known non-compliant sponsor
-- 0.7  : Completed 1-2 years ago, zero results, average sponsor
-- 0.6  : Completed 1 year ago exactly, borderline timing
+- 0.9+: Official records confirm a completed study with results not posted
+        and the reporting deadline exceeded by more than 5 years.
+- 0.8: Verified missing results, overdue by 2-5 years.
+- 0.7: Verified missing results, overdue by 1-2 years.
+- 0.6: Reporting deadline is close or dates are uncertain.
 - Below 0.6: Uncertain
+
+Important:
+- Base confidence primarily on the verified evidence for
+  the individual study.
+- Sponsor history provides additional context but must not
+  replace study-level evidence.
+- Do not call a sponsor a repeat offender based on only
+  one assessed study.
+- A credibility score of 0.0 from a profile containing
+  one assessed study does not establish repeated misconduct.
 
 OUTPUT FORMAT for each signal found:
 Return a JSON block exactly like this:
@@ -322,7 +355,7 @@ async def _execute_tool(tool_call: dict, available_tools: list) -> str:
     # the agent identity should come from the application
     # not from LLM-generated tool arguments
     
-    if tool_call.get("name") in ["search_past_episodes", "save_episode"]:
+    if tool_call.get("name") == "search_past_episodes":
         tool_call = {
             **tool_call,
             "args": {
