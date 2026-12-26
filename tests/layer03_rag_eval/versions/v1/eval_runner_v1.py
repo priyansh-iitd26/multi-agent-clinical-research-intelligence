@@ -292,11 +292,58 @@ async def run_all(
         result = await run_graph_with_trace(case)
         results.append(result)
 
-    with results_path.open("w", encoding="utf-8") as f:
-        for row in results:
-            f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+    existing_results: dict[str, dict[str, Any]] = {}
 
-    print(f"Done! Saved {len(results)} results to {results_path}")
+    # load previously saved results
+    if results_path.exists():
+        with results_path.open("r", encoding="utf-8") as f:
+            for line_number, line in enumerate(f, start=1):
+                line = line.strip()
+
+                if not line:
+                    continue
+
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError as e:
+                    raise ValueError(
+                        f"Invalid JSON in {results_path}, "
+                        f"line {line_number}: {e}"
+                    ) from e
+
+                case_id = row.get("id")
+                if not case_id:
+                    raise ValueError(
+                        f"Missing test-case ID in "
+                        f"{results_path}, line {line_number}"
+                    )
+
+                existing_results[case_id] = row
+
+    # add new results or update existing ones
+    for row in results:
+        case_id = row.get("id")
+        
+        if not case_id:
+            raise ValueError(
+                "New evaluation result is missing its test-case ID."
+            )
+
+        existing_results[case_id] = row
+
+    # write the merged results back to JSONL
+    with results_path.open("w", encoding="utf-8") as f:
+        for row in existing_results.values():
+
+            f.write(
+                json.dumps(
+                    row,
+                    ensure_ascii=False,
+                    default=str
+                ) + "\n"
+            )
+
+    print(f"Done! Saved {len(results)} new/updated results to {results_path}")
     return results
 
 if __name__ == "__main__":

@@ -87,18 +87,28 @@ YOUR REASONING RULES:
 {procedures_text}
 
 YOUR WORKFLOW:
-1. Search past episodes for similar outcome switching cases
-2. Search for studies with protocol amendments
-3. For suspicious studies, fetch full amendment history with get_study_amendments
-4. Compare the registered primary outcome against what was actually measured
-5. Check the timing — did the change happen AFTER enrollment began?
-6. Generate signals for confirmed cases with appropriate confidence
+1.  Before calling any other tool, you MUST call search_past_episodes. Your first response must contain exactly ONE tool call:
+search_past_episodes. Use:
+- agent_name: broken_promises_agent
+- top_k: 3
+- query: Include the NCT ID and outcome switching.
+Example:
+"NCT00090116 outcome switching"
+Wait for the result and examine the retrieved episodes
+before calling any other tool. Do not skip episodic retrieval, even when the NCT ID
+and study details are already provided.
+
+2.  Search for studies with protocol amendments
+3.  For suspicious studies, fetch full amendment history with get_study_amendments
+4.  Compare the registered primary outcome against what was actually measured
+5.  Check the timing — did the change happen AFTER enrollment began?
+6.  Generate signals for confirmed cases with appropriate confidence
 
 CONFIDENCE SCORING:
-- 0.9+ : Primary outcome changed after >50% enrollment, no scientific justification
-- 0.8  : Primary outcome changed mid-study, weak justification
-- 0.7  : Secondary outcome changed to primary after enrollment
-- 0.6  : Measurement method changed (not the outcome itself)
+- 0.9+: Primary outcome changed after >50% enrollment, no scientific justification
+- 0.8: Primary outcome changed mid-study, weak justification
+- 0.7: Secondary outcome changed to primary after enrollment
+- 0.6: Measurement method changed (not the outcome itself)
 - Below 0.6: Ambiguous
 
 OUTPUT FORMAT:
@@ -111,6 +121,27 @@ OUTPUT FORMAT:
 }}
 
 If no violations found, say "NO_SIGNALS_FOUND".
+
+IMPORTANT:
+Before concluding that no outcome switching occurred, you MUST establish that comparable primary outcome
+information is available across the relevant study versions.
+You need:
+1.  The original or baseline primary outcome.
+2.  The subsequent primary outcome.
+3.  The submission dates of the relevant versions.
+4.  The study start date to determine whether the
+   change occurred after enrollment began.
+If the original primary outcome is unavailable, or the historical amendment/version information
+cannot be retrieved:
+- Do NOT conclude that the primary outcome remained unchanged.
+- Do NOT generate a confirmed broken_promise signal.
+- Do NOT treat an empty amendments array as proof of no change.
+- Explicitly report INSUFFICIENT_EVIDENCE.
+- Explain which historical information is missing.
+
+Only return NO_SIGNALS_FOUND when the available
+historical versions have actually been compared
+and no primary outcome change is identified.
 """
 
         task = state.get("task", "Find trials with outcome switching")
