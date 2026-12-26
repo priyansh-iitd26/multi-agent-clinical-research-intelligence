@@ -334,15 +334,11 @@ async def check_results_posted(nct_id: str) -> str:
 
         return json.dumps(result, indent = 2, default = str)
 
-    except Exception as e:
-        logger.error(
-            f"check_results_posted failed | nct_id={nct_id} | error={e}"
+    except Exception:
+        logger.exception(
+            f"get_study_amendments failed! | nct_id = {nct_id}"
         )
-        return json.dumps({
-            "nct_id": nct_id,
-            "error":  str(e),
-            "found":  False,
-        })
+        raise
 
 
 # TOOL 4: get_study_amendments

@@ -6,7 +6,7 @@
 # all environment variables are defined in one place - settings.py
 # if my OPENAI_API_KEY is missing from .env, I will get an error immediately when the app starts
 # NOT after 1st LLM call is invoked - fail first technique
-
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 # BaseSettings: it knows how to read values from environment variables and .env file
 # pydantic BaseModel reads from the Python dict()
@@ -68,7 +68,7 @@ class Settings(BaseSettings):
         description = "Langsmith project name"
     )
 
-    langsmith_tracing_v2 : bool = Field(
+    langsmith_tracing : bool = Field(
         default = True,
         description = "Enable Langsmith for all the agent runs"
     )
@@ -194,3 +194,11 @@ class Settings(BaseSettings):
 settings = Settings()
 
 # from config.settings import settings
+if settings.langsmith_api_key and settings.langsmith_tracing:
+    os.environ["LANGSMITH_API_KEY"] = settings.langsmith_api_key
+    os.environ["LANGSMITH_TRACING"] = "true"
+    os.environ["LANGCHAIN_TRACING_V2"] = "true"
+    os.environ["LANGCHAIN_API_KEY"] = settings.langsmith_api_key
+    if settings.langsmith_project:
+        os.environ["LANGSMITH_PROJECT"] = settings.langsmith_project
+        os.environ["LANGCHAIN_PROJECT"] = settings.langsmith_project

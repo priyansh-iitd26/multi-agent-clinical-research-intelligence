@@ -49,7 +49,6 @@ SIGNAL_TYPE = "timeline_delay"
 AGENT_TOOLS = [
     search_studies_by_meaning,
     search_past_episodes,
-    save_episode,
     get_sponsor_profile,
     update_sponsor_delay_profile,
     fetch_study_details,
